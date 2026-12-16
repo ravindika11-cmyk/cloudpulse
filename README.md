@@ -1,23 +1,69 @@
 # CloudPulse
 
-A serverless dashboard with public system checks and private, user-managed monitors.
-Open index.html directly for a local simulation. Select Sign in or Register in the sidebar, or open index.html#login or index.html#register. The local forms use fixed sample details and never submit credentials.
+CloudPulse checks websites every five minutes and charts how quickly they respond. Visitors can see the health of CloudPulse itself. Signed-in users can track up to two sites they control in a personal dashboard.
 
-## Deploy
-1. Review cloudpulse.json and your account's service eligibility and credit balance. Deployment enables public registration, email verification and recurring AWS usage. Check costs and quotas before sharing.
-2. In CloudFormation (for example, Singapore), create a stack with new resources. Choose an existing template and upload cloudpulse.json. For an existing CloudPulse stack choose Update and replace the template.
-3. Review the stack and IAM role. The Lambda role reads and writes both tables and scans profiles. Acknowledge IAM creation if acceptable. Submit and wait for CREATE_COMPLETE or UPDATE_COMPLETE.
-4. Open Outputs → DashboardURL in a private window. Check /health and /history. After the first five-minute cycle verify the timestamp advances. Only submit a tested root URL.
-5. Register using an email you control and finish verification in the same tab. Sign in again when your access token expires. Cognito handles passwords. Custom forms send credentials directly to the regional Cognito API over HTTPS. Only the access token is kept in tab session storage. Signing out clears this tab. Forgot password uses a reset code sent by email.
-6. Under Monitors add a site, download the verification file, publish it unchanged in the selected directory, then click Verify. Keep the file for resume. The next scheduled round should show results. Test pause, resume, edit, and deletion. Verify with a second account that the first account's sites are absent.
-7. When finished, delete the stack to stop checks. This also removes accounts and data. Review any template upload bucket separately.
+**AWS serverless application** · Python 3.13 · HTML, CSS and JavaScript · [MIT license](LICENSE)
 
-## Limits
-Each account supports two HTTPS directories on github.io, netlify.app, pages.dev or vercel.app. Use a direct URL with no redirects. Changing the URL requires fresh proof. Pausing stops subsequent rounds. Removing a site clears its stored samples. A check already in progress may complete. Guests see public system checks. Signed-in users only see their own monitors. Empty, pending and paused dashboards never fall back to public history. Personal charts compare complete rounds across currently active sites.
+## Try it locally
 
-EventBridge invokes Lambda every five minutes. DynamoDB keeps up to 36 private rounds per account. API Gateway validates access tokens for GET and POST /me. Lambda uses the verified subject to select the profile. No local preview data is uploaded.
+Open [index.html](index.html) from a local copy of the repository. Switch between light and dark themes, explore the response time chart, or select **Sign in** or **Register** in the header. The local preview uses sample data and fixed credentials. It makes no AWS account changes.
 
-This event prototype scans profiles in batches and shares infrastructure with the public health targets. It can miss rounds during an outage or under high load. Before wider use, add abuse controls, registration limits, alerts and a queue for distributing work. AWS email quotas can limit signup.
+## How it works
 
-## Develop
-Run `py build.py` after changes to index.html or app.py. Run `py -m unittest -v` to test the generated Lambda with simulated AWS and HTTP calls. Commit the regenerated cloudpulse.json with the sources. The previous monitors.json workflow is retired.
+```mermaid
+flowchart TD
+    Browser["Browser"] -->|Sign in| Auth["Amazon Cognito"]
+    Browser -->|HTTP requests| API["API Gateway"]
+    API -->|Invoke| Function["AWS Lambda"]
+    Timer["Amazon EventBridge"] -->|Every 5 minutes| Function
+    Function -->|HTTPS checks| Sites["CloudPulse and verified sites"]
+    Function -->|Public check results| History["DynamoDB · History"]
+    Function -->|Private monitors and results| Profiles["DynamoDB · Profiles"]
+```
+
+API Gateway validates the Cognito access token on `GET /me` and `POST /me`. Lambda uses the verified user ID to load the corresponding profile. Guests see results for `/` and `/health` through `/history`. An empty personal dashboard stays empty until the user adds a monitor.
+
+### Monitor a website
+
+1. Sign in to a deployed CloudPulse instance and select **Add Monitor**.
+2. Enter a name and a direct HTTPS directory URL, such as `https://your-name.github.io/project/`. Supported hosts include GitHub Pages, Netlify, Vercel and Cloudflare Pages on their default subdomains. Redirects are rejected.
+3. Download the verification file and publish it unchanged beside the site's index page. Select **Verify** and keep the file available for future checks when resuming.
+4. After the next scheduled check, refresh the dashboard. Use **Pause**, **Edit** or **Delete** to manage the monitor. Changing the URL requires fresh verification. Deleting a monitor removes its stored samples.
+
+The dashboard shows up to 36 rounds, roughly three hours at the scheduled interval. Availability summarizes recorded checks. For example, 100% after one successful check says nothing about the previous day. Personal charts use complete rounds across active monitors.
+
+## Development
+
+| File | Purpose |
+| --- | --- |
+| [index.html](index.html) | Dashboard, authentication screens and local preview |
+| [app.py](app.py) | Request handling, ownership verification and scheduled checks |
+| [build.py](build.py) | Packages the dashboard and Lambda code into a CloudFormation template |
+| [cloudpulse.json](cloudpulse.json) | Generated deployment template |
+| [test_app.py](test_app.py) | Unit tests with simulated AWS and HTTP calls |
+
+From the repository root, run the following with Python 3.13. On Windows, you can use `py` in place of `python`.
+
+```sh
+python build.py
+python -m unittest -v
+```
+
+After editing the dashboard or Lambda source, commit the regenerated template alongside the source changes. The tests cover public history, account separation, verification, monitor management and invalid inputs. Test the deployed sign-in and scheduling flows separately.
+
+## Deploy with AWS CloudFormation
+
+Deployment enables public registration, email verification and recurring AWS usage. Review the template, account quotas and credit balance before deploying.
+
+1. In the chosen AWS region, create a CloudFormation stack and upload `cloudpulse.json`. For an existing stack, choose **Update** and **Replace existing template**.
+2. Review the IAM role and proposed resource changes. The Lambda role reads and writes both tables and scans profiles. Acknowledge IAM creation if appropriate and submit.
+3. Wait for `CREATE_COMPLETE` or `UPDATE_COMPLETE`. Open **Outputs → DashboardURL** in a private browser window. Check that `/health` returns `OK` and the dashboard timestamp advances after a scheduled round.
+4. Register with an email you control and complete verification in the same tab. Add a monitor, check its first result and confirm that a second account cannot see it.
+
+The deployed forms send credentials directly to the regional Cognito API over HTTPS. The app stores the access token in tab session storage. Signing out clears it for that tab. Sign in again when it expires. Password recovery uses an email code.
+
+**Cleanup** — Deleting the stack stops scheduled checks and removes accounts and monitoring data. Save anything you need first. Review the template upload bucket separately.
+
+## Limitations
+
+This prototype scans profiles in batches and shares infrastructure with the public endpoints it monitors. An outage or heavy load can cause missing rounds. A check already in progress may finish after a pause. Email quotas may limit registration. Priorities for a larger deployment include registration limits, abuse controls, alerts and a queue to distribute checks.
