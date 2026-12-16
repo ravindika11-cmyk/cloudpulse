@@ -18,3 +18,12 @@ Edit app.py or index.html, run py build.py on Windows, then update the existing 
 ## Local checks
 Run `py -m unittest -v` after building. Tests use simulated HTTP responses and DynamoDB. No credentials are needed.
 Open `index.html` by double-clicking for demo mode. Use the AWS URL for real measurements.
+
+## Monitor your own sites
+Open index.html directly in Chrome. Under Monitors, choose **+ Add Monitor**.
+The form is local only. The hosted dashboard has no public write endpoint.
+
+1. Enter a name and the HTTPS directory of a site you control. Supported hostnames end in github.io, netlify.app, vercel.app or pages.dev with one subdomain. Use the final URL without redirects. Add up to two sites.
+2. Save preview. This is simulated data. Download the verification file beside each name. Publish it unchanged next to the site's index page, then check that the file opens at the exact URL.
+3. Download monitors.json into the repository root. Run `py build.py`. Check the verified count and deploy the new cloudpulse.json only if the build succeeded. Verification checks control at build time. Names, URLs and results become public. Avoid confidential addresses.
+4. Removing a site also requires exporting, rebuilding and updating the stack. Changing monitor sets starts a separate history. The latest 36 rounds are shown. No external sites are included in the default template.

@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local monitor enrollment
+monitors.json
+cloudpulse-*.txt

@@ -73,6 +73,15 @@ main{padding:14px;gap:12px}.cards{gap:6px}.stat{display:block;min-height:0;borde
 .actions{width:100%}#mode{margin-right:auto;font-size:12px}.actions button,#refresh{padding:10px}
 .key{font-size:12px}.event .tile{margin:0}nav button{flex-direction:column;flex:1;font-size:11px;padding:7px 3px}
 }
+#manager{padding:18px 0}
+#manager input{padding:12px;border:1px solid var(--line);background:var(--paper);color:inherit;border-radius:8px;max-width:100%;font:inherit}
+#manager label{display:grid;gap:6px;flex:1;min-width:170px}
+#manager .row{margin:12px 0}
+#manager button,#add{color:var(--purple)}
+.cell small,#sites span{overflow-wrap:anywhere}
+.key i:nth-of-type(2){background:var(--teal)}
+.key i:nth-of-type(3){background:var(--blue)}
+.key i:nth-of-type(4){background:#ee973c}
 </style>
 </head>
 <body>
@@ -96,7 +105,18 @@ main{padding:14px;gap:12px}.cards{gap:6px}.stat{display:block;min-height:0;borde
 <article id="analytics"><div class="row"><h2>Response time</h2><div class="key"><i></i> Dashboard <i></i> Health endpoint</div></div><div id="chart"></div></article>
 <article id="activity"><h2>Recent activity</h2><div id="events"></div></article>
 </section>
-<article id="monitors"><h2>Monitors</h2><div id="table"></div></article>
+<article id="monitors"><div class="row"><h2>Monitors</h2><button hidden id="add">+ Add Monitor</button></div>
+<section id="manager" hidden>
+<p>Local preview only · Up to two public HTTPS sites you control. Checks run every 5 minutes after deployment.</p>
+<form id="entry" class="row">
+<label>Monitor name<input required id="label" maxlength="28" pattern="[A-Za-z0-9][A-Za-z0-9 ._-]{0,27}" placeholder="Portfolio"></label>
+<label>Website URL<input required type="url" id="url" placeholder="https://my-site.netlify.app/"></label>
+<button>Save preview</button></form>
+<p id="notice" role="status"></p><div id="sites"></div>
+<p>1. Upload each verification file beside that site's index page and publish it. Use the exact filename.</p>
+<p>2. Save monitors.json in your cloudpulse folder. Run <code>py build.py</code> to verify ownership. Deploy the rebuilt cloudpulse.json through CloudFormation. Changes here alone do not affect AWS.</p>
+<button id="export">Download monitors.json</button>
+</section><div id="table"></div></article>
 <article id="settings" hidden><h2>Dashboard preferences</h2>
 <label class="row">Theme<select id="scheme"><option>Light</option><option>Dark</option></select></label>
 <label class="row">Refresh dashboard<select id="period"><option value="60">Every minute</option><option value="300">Every 5 minutes</option><option value="0">Manually</option></select></label>
@@ -119,13 +139,75 @@ const paths=[
 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0'];
 const icon=n=>'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[n]+'"/></svg>';
 const pages=['Overview','Monitors','Incidents','Analytics','Settings'];
-const names=['Dashboard','Health endpoint'];
+let names=['Dashboard','Health endpoint'];
 const demo=location.protocol==='file:';
 let page=0, rows=[], timer, error=false;
 const clock=t=>new Date(t*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 function pref(key,value){
  try{if(value!==undefined)localStorage.setItem(key,value);return localStorage.getItem(key)}catch{return null}
 }
+// The public app receives only verified names and URLs, never write controls.
+const deployedSites=/*CONFIG*/[];
+let sites=deployedSites;
+const allowedName=/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,27}$/;
+function validSite(s){
+ return allowedName.test(s.name)&&/^https:\/\/[a-z0-9-]+\.(github\.io|netlify\.app|vercel\.app|pages\.dev)\/([A-Za-z0-9_-]+\/)*$/.test(s.url);
+}
+if(demo){
+ try{
+  const saved=JSON.parse(pref('sites')||'[]');
+  if(Array.isArray(saved)&&saved.length<=2&&saved.every(s=>validSite(s)&&/^[0-9a-f]{32}$/.test(s.token)))sites=saved;
+ }catch{}
+}
+function download(name,text){
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));
+ link.download=name;
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+}
+function syncSites(){
+ names=['Dashboard','Health endpoint',...sites.map(s=>s.name)];
+ document.querySelector('.key').innerHTML=names.map(n=>'<i></i> '+n).join('');
+ if(!demo)return;
+ pref('sites',JSON.stringify(sites));
+ $('entry').hidden=sites.length>=2;
+ $('sites').replaceChildren();
+ sites.forEach((s,i)=>{
+  const line=document.createElement('div');
+  line.className='row';
+  line.innerHTML='<span>'+s.name+' · '+s.url+'</span><button>Verification file</button><button>Remove</button>';
+  line.children[1].onclick=()=>download('cloudpulse-'+s.token+'.txt',s.token);
+  line.children[2].onclick=()=>{sites.splice(i,1);syncSites();refresh()};
+  $('sites').append(line);
+ });
+}
+if(demo){
+ $('add').hidden=false;
+ $('add').onclick=()=>{
+  $('manager').hidden=!$('manager').hidden;
+  $('add').textContent=$('manager').hidden?'+ Add Monitor':'Close';
+ };
+ $('export').onclick=()=>download('monitors.json',JSON.stringify(sites,null,2));
+ $('entry').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('label').value.trim();
+  let url=$('url').value.trim();
+  if(!url.endsWith('/'))url+='/';
+  if(!validSite({name,url})){
+   $('notice').textContent='Use a public HTTPS directory on GitHub Pages, Netlify, Vercel or Cloudflare Pages. No query strings or custom domains.';
+   return;
+  }
+  if(names.some(n=>n.toLowerCase()===name.toLowerCase())||sites.some(s=>s.url===url)||sites.length>=2){
+   $('notice').textContent='Use a unique name and URL for each of the two slots.';return;
+  }
+  sites.push({name,url,token:crypto.randomUUID().replaceAll('-','')});
+  $('entry').reset();
+  $('notice').textContent='Preview saved. Follow the verification steps below to enable live checks.';
+  syncSites();refresh();
+ };
+}
+syncSites();
 function theme(dark){
  document.documentElement.classList.toggle('dark',dark);
  $('scheme').selectedIndex=dark?1:0;
@@ -195,7 +277,7 @@ function plot(){
   svg+='<text x="'+x(k)+'" y="'+(h+21)+'" font-size="12" text-anchor="middle" fill="var(--dim)">'+clock(rows[k].t)+'</text>';
  }
  names.forEach((_,j)=>{
-  svg+=curve(rows.map((r,i)=>r.checks[j].ok?[x(i),h-(h-8)*r.checks[j].ms/max]:null),h,j?'var(--teal)':'var(--plot)','area'+j);
+  svg+=curve(rows.map((r,i)=>r.checks[j].ok?[x(i),h-(h-8)*r.checks[j].ms/max]:null),h,['var(--plot)','var(--teal)','var(--blue)','#ee973c'][j],'area'+j);
  });
  box.innerHTML=svg+'</svg><div id="tip" hidden></div>';
  box.onpointermove=e=>{
@@ -211,7 +293,7 @@ function plot(){
 }
 function stats(){
  const all=rows.flatMap(r=>r.checks), good=all.filter(c=>c.ok);
- const values=[rows.at(-1)?.checks.filter(c=>c.ok).length+' / 2',
+ const values=[rows.at(-1)?.checks.filter(c=>c.ok).length+' / '+names.length,
   (100*good.length/all.length).toFixed(1)+'%',
   good.length?Math.round(good.reduce((s,c)=>s+c.ms,0)/good.length)+' ms':'—'];
  $('cards').innerHTML=['Monitors online','Availability','Avg. response time'].map((label,i)=>{
@@ -232,7 +314,7 @@ function historyList(stale){
   events.push('<div class="event '+(failed?'fail':'')+'"><span class="tile">'+icon(failed?2:8)+'</span><div><b>'+title+'</b><time>'+clock(r.t)+'</time></div></div>');
  }
  const last=rows.at(-1);
- if(page!==2&&last&&!stale&&last.checks.every(c=>c.ok))add(last,'Both monitors online',false);
+ if(page!==2&&last&&!stale&&last.checks.every(c=>c.ok))add(last,'All monitors online',false);
  for(let k=rows.length-1;k>=0;k--){
   rows[k].checks.forEach((c,j)=>{
    const previous=rows[k-1]?.checks[j];
@@ -254,7 +336,7 @@ function render(){
    const v=r.checks[j];
    return '<i class="'+(v.ok?'up':'down')+'" title="'+clock(r.t)+' · '+(v.ok?v.ms+' ms':'Failed')+'"></i>';
   }).join('');
-  return '<div class="table"><div class="cell">'+icon(j?7:1)+'<b>'+name+'</b><small>'+(j?'/health':'/')+'</small></div><span class="tag '+(!c||stale?'':c.ok?'ok':'fail')+'">● '+(error||stale?'Unknown':!c?'Waiting':c.ok?'Online':'Failed')+'</span><b>'+(c?.ok?c.ms+' ms':'—')+'</b><div class="bars">'+bars+'</div></div>';
+  return '<div class="table"><div class="cell">'+icon(j?7:1)+'<b>'+name+'</b><small>'+(j>1?sites[j-2].url:(j?'/health':'/'))+'</small></div><span class="tag '+(!c||stale?'':c.ok?'ok':'fail')+'">● '+(error||stale?'Unknown':!c?'Waiting':c.ok?'Online':'Failed')+'</span><b>'+(c?.ok?c.ms+' ms':'—')+'</b><div class="bars">'+bars+'</div></div>';
  }).join('');
 }
 async function refresh(){
@@ -266,7 +348,7 @@ async function refresh(){
    const result=await fetch('/history',{cache:'no-store',signal:AbortSignal.timeout(15000)});
    if(!result.ok)throw Error();
    const data=await result.json();
-   if(!Array.isArray(data)||!data.every(r=>Number.isFinite(r.t)&&r.checks.length===2&&r.checks.every(c=>typeof c.ok==='boolean'&&Number.isFinite(c.ms))))throw Error();
+   if(!Array.isArray(data)||!data.every(r=>Number.isFinite(r.t)&&r.checks.length===names.length&&r.checks.every(c=>typeof c.ok==='boolean'&&Number.isFinite(c.ms))))throw Error();
    rows=data.slice(-36);
   }
   error=false;
