@@ -146,6 +146,10 @@ header .actions{margin-left:auto;justify-content:flex-end}
  #swap{margin-top:9px}
  .art{padding:16px 24px}
 }
+#empty{text-align:center;padding:clamp(24px,5vw,64px);background:linear-gradient(150deg,var(--paper) 42%,var(--tint))}
+#empty svg{margin:0 auto 14px;width:44px;height:44px;color:var(--purple)}
+#empty p{max-width:420px;margin:10px auto 20px}
+#first{background:#6935da;color:white;border:0}
 </style>
 </head>
 <body>
@@ -207,6 +211,10 @@ header .actions{margin-left:auto;justify-content:flex-end}
 <h2 id="profileTitle">My Profile</h2><p id="identity" aria-live="polite"></p><p id="counts"></p>
 <form method="dialog"><button autofocus>Close</button></form></dialog>
 <p id="alert" role="status"></p><section class="cards" id="cards"></section>
+<article id="empty" hidden>
+<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M14 38a11 11 0 0 1-2-22 13 13 0 0 1 25 3 10 10 0 0 1-2 19M24 21v18m-9-9h18"/></svg>
+<h2 id="emptyTitle"></h2><p id="emptyBody"></p><button id="first">Add your first monitor</button>
+</article>
 <section class="middle" id="middle">
 <article id="analytics"><div class="row"><h2>Response time</h2><div class="key"><i></i> Dashboard <i></i> Health endpoint</div></div><div id="chart"></div></article>
 <article id="activity"><h2>Recent activity</h2><div id="events"></div></article>
@@ -268,7 +276,7 @@ function route(){
  document.querySelector('main').hidden=!!screen;
  $('password').value=$('repeat').value=$('pin').value='';
  $('feedback').textContent='';
- if(!screen){document.title='CloudPulse · Service overview';navigate(0);return}
+ if(!screen){if(personalView()&&!sites.length){rows=[];names=[];document.querySelector('.key').replaceChildren()}document.title='CloudPulse · Service overview';navigate(0);return}
  const [title,hint,submit]=screens[screen];
  document.title=title+' · CloudPulse';
  $('title').textContent=title;
@@ -333,7 +341,7 @@ async function submitAccount(resend){
  try{
   if(demo){
    if(resend)return say('Sample code: 123456');
-   if(current==='login')previewUser=true;
+   if(current==='login'){previewUser=true;try{owned=JSON.parse(pref('cpPreview')||'[]').filter(s=>validSite(s)&&['Active','Paused'].includes(s.state)).slice(0,2)}catch{owned=[]}}
    location.hash=({login:'overview',register:'verify',verify:'login',forgot:'reset',reset:'login'})[current];
    return;
   }
@@ -368,11 +376,6 @@ function clearSession(){
 async function boot(){
  if(!demo){
   token=sessionStorage.getItem('cpAccess')||'';
- }else{
-  try{
-   const saved=JSON.parse(pref('cpPreview')||'[]');
-   if(Array.isArray(saved)&&saved.length<=2&&saved.every(s=>validSite(s)&&['Active','Paused'].includes(s.state)))owned=saved;
-  }catch{}
  }
  route();schedule();await refresh();
 }
@@ -404,7 +407,7 @@ $('signIn').onclick=()=>location.hash='login';
 $('register').onclick=()=>location.hash='register';
 $('signOut').onclick=()=>{
  $('profile').open=false;
- if(demo){previewUser=false;navigate(0);controls();return}
+ if(demo){previewUser=false;owned=[];sites=[];$('cancel').onclick();navigate(0);refresh();return}
  clearSession();location.replace(home);
 };
 $('preferences').onclick=()=>{$('profile').open=false;navigate(4)};
@@ -435,10 +438,10 @@ function controls(){
   $('profile').open=false;
   if($('profileDialog').open)$('profileDialog').close();
  }
- $('add').hidden=(!token&&!demo)||owned.length>=2;
+ $('add').hidden=!signedIn||owned.length>=2;
  $('hint').textContent=demo?'Local preview · Sample data only. Sign in on the AWS site for real monitoring.':
   !token?'Public system checks. Sign in to manage private monitors.':
-  sites.length?'Your private checks · Every 5 minutes':'Showing public system checks until you activate a personal site.';
+  sites.length?'Your private checks · Every 5 minutes':'Only your personal monitors appear here.';
  $('sites').replaceChildren();
  owned.forEach(s=>{
   const item=document.createElement('div');item.className='manageRow';
@@ -594,7 +597,7 @@ function stats(){
   const max=Math.max(1,...series);
   const pts=series.map((v,k)=>v===null?null:[k*120/Math.max(1,series.length-1),47-v/max*39]);
   const color=['green','purple','blue'][i];
-  return '<article class="stat" style="--c:var(--'+color+');--light:var(--'+['mint','tint','sky'][i]+')"><span class="tile">'+icon([1,5,6][i])+'</span><div><b>'+label+'</b><strong>'+(rows.length?values[i]:'—')+'</strong></div><svg class="spark" viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true">'+curve(pts,50,'var(--c)','spark'+i)+'</svg></article>';
+  return '<article class="stat" style="--c:var(--'+color+');--light:var(--'+['mint','tint','sky'][i]+')"><span class="tile">'+icon([1,5,6][i])+'</span><div><b>'+label+'</b><strong>'+(rows.length?values[i]:emptyView()?(i===0?'0 / 0':'N/A'):'—')+'</strong></div><svg class="spark" viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true">'+curve(pts,50,'var(--c)','spark'+i)+'</svg></article>';
  }).join('');
 }
 function historyList(stale){
@@ -613,10 +616,23 @@ function historyList(stale){
  }
  $('events').innerHTML=events.slice(0,page===2?Infinity:3).join('')||'<p class="row">'+(rows.length?'No incidents in recorded checks.':'No history available.')+'</p>';
 }
+$('first').onclick=()=>{
+ navigate(1);
+ if(!owned.length)form();
+};
+function personalView(){return demo?previewUser:!!token}
+function emptyView(){return personalView()&&!error&&!sites.length}
 function render(){
+ const empty=emptyView(),pending=owned.some(s=>s.state==='Pending');
+ $('empty').hidden=!empty||![0,3].includes(page);
+ $('middle').hidden=page===1||page===4||(empty&&page!==2);
+ $('table').hidden=empty;
+ $('emptyTitle').textContent=!owned.length?'Your dashboard is ready':pending?'Verification pending':'Monitoring paused';
+ $('emptyBody').textContent=!owned.length?'Add a website you control to track its availability and response time.':pending?'Verify your website in Monitors to start collecting results.':'Resume a monitor to start checking again.';
+ $('first').textContent=owned.length?'Manage monitors':'Add your first monitor';
  const last=rows.at(-1),stale=last&&Date.now()/1000-last.t>660;
  $('mode').textContent=demo?'Demo data':error?'Unavailable':stale?'Checks overdue':token?'My dashboard':'AWS';
- $('stamp').textContent=error?'Cannot load history. Try Refresh.':last?'Last checked at '+clock(last.t):'Waiting for the first scheduled check (about 5 minutes).';
+ $('stamp').textContent=error?'Cannot load history. Try Refresh.':empty?'No active personal monitors':last?'Last checked at '+clock(last.t):'Waiting for the first scheduled check (about 5 minutes).';
  stats();historyList(stale);
  if(!page||page===3)plot();
  $('table').innerHTML='<div class="table labels"><span>Monitor</span><span>Status</span><span>Response time</span><span>Uptime (last 36 checks)</span></div>'+names.map((name,j)=>{
@@ -635,8 +651,9 @@ async function refresh(){
   const data=token?await personal():null;
   if(data){revision=data.revision;owned=data.sites}
   sites=owned.filter(s=>s.state==='Active');
-  names=sites.length?sites.map(s=>s.name):['Dashboard','Health endpoint'];
-  if(demo)rows=samples();
+  names=personalView()?sites.map(s=>s.name):['Dashboard','Health endpoint'];
+  if(personalView()&&!sites.length)rows=[];
+  else if(demo)rows=samples();
   else if(sites.length){
    rows=data.rows.map(r=>({t:r.t,checks:sites.map(s=>r.values[s.id])})).filter(r=>r.checks.every(Boolean));
   }else{

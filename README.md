@@ -13,7 +13,7 @@ Open index.html directly for a local simulation. Select Sign in or Register in t
 7. When finished, delete the stack to stop checks. This also removes accounts and data. Review any template upload bucket separately.
 
 ## Limits
-Each account supports two HTTPS directories on github.io, netlify.app, pages.dev or vercel.app. Use a direct URL with no redirects. Changing the URL requires fresh proof. Pausing stops subsequent rounds. Removing a site clears its stored samples. A check already in progress may complete. With no active monitors the dashboard shows public system checks. Personal charts compare complete rounds across currently active sites.
+Each account supports two HTTPS directories on github.io, netlify.app, pages.dev or vercel.app. Use a direct URL with no redirects. Changing the URL requires fresh proof. Pausing stops subsequent rounds. Removing a site clears its stored samples. A check already in progress may complete. Guests see public system checks. Signed-in users only see their own monitors. Empty, pending and paused dashboards never fall back to public history. Personal charts compare complete rounds across currently active sites.
 
 EventBridge invokes Lambda every five minutes. DynamoDB keeps up to 36 private rounds per account. API Gateway validates access tokens for GET and POST /me. Lambda uses the verified subject to select the profile. No local preview data is uploaded.
 
