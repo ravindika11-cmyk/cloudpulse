@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Petal · Focus timer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 80% 12%,#ffe0ef,transparent 55%),linear-gradient(145deg,#f9f4ff,#dcd6ff);color:#302354;font:16px system-ui;text-align:center;padding:20px}
+main{width:min(410px,100%);background:#fffcffeb;border:1px solid white;border-radius:38px;padding:34px 20px;box-shadow:0 28px 80px #52379521}
+h1{font:italic bold 38px Georgia;margin:0}p{color:#736988}strong{font-size:clamp(48px,12vw,67px);font-variant-numeric:tabular-nums;letter-spacing:-3px}
+section{width:min(240px,100%);aspect-ratio:1;margin:30px auto;display:grid;place-content:center;border-radius:50%;background:radial-gradient(closest-side,#fdf9ff 92%,transparent 93%),conic-gradient(#8660dc var(--progress,0%),#eae0fa 0)}
+button{font:600 16px system-ui;padding:13px 24px;border:none;border-radius:30px;background:#ede7fa;color:inherit;cursor:pointer;margin:4px}
+#toggle{background:#6842bc;color:white;min-width:124px}button:hover{filter:brightness(.94)}small{color:#76668e;letter-spacing:3px}
+</style>
+<main><h1>🌸 Petal</h1><p>A little time for one thing.</p>
+<section><strong id="clock">25:00</strong><small id="status" aria-live="polite">FOCUS</small></section>
+<button id="toggle">Start</button><button id="reset">Reset</button></main>
+<script>
+const el=id=>document.getElementById(id);
+let remaining=1500,end=0;
+function paint(){
+ if(end)remaining=Math.max(0,Math.ceil((end-Date.now())/1000));
+ if(!remaining)end=0;
+ const value=[Math.floor(remaining/60),remaining%60].map(x=>String(x).padStart(2,'0')).join(':');
+ el('clock').textContent=value;
+ el('status').textContent=!remaining?'WELL DONE':end||remaining===1500?'FOCUS':'PAUSED';
+ el('toggle').textContent=end?'Pause':remaining===1500?'Start':remaining?'Resume':'Again';
+ document.documentElement.style.setProperty('--progress',(1500-remaining)/15+'%');
+ document.title=value+' · Petal';
+}
+el('toggle').onclick=()=>{if(end){paint();end=0}else{remaining=remaining||1500;end=Date.now()+remaining*1000}paint()};
+el('reset').onclick=()=>{remaining=1500;end=0;paint()};
+setInterval(()=>{if(end)paint()},250);
+</script></html>
