@@ -82,13 +82,29 @@ main{padding:14px;gap:12px}.cards{gap:6px}.stat{display:block;min-height:0;borde
 .key i:nth-of-type(2){background:var(--teal)}
 .key i:nth-of-type(3){background:var(--blue)}
 .key i:nth-of-type(4){background:#ee973c}
-#auth{position:relative;z-index:1;margin:14px 0}.actions,#auth{display:flex;flex-wrap:wrap;gap:8px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
 .manageRow{margin:14px 0;padding:14px;background:var(--bg);border-radius:12px;overflow-wrap:anywhere}
 .manageRow .actions{margin-top:10px}
 .manageRow button:last-child,#alert,#notice{color:var(--red)}
 #hint{margin-top:10px}
 #alert:empty{display:none}
-#auth button:last-child{color:var(--purple)}
+header .actions{margin-left:auto;justify-content:flex-end}
+#auth{display:flex;align-items:center;gap:8px;border-left:1px solid var(--line);padding-left:14px;margin-left:6px}
+#signIn{color:var(--purple);border-color:var(--purple)}
+#register{background:#7036df;color:white;border-color:#7036df}
+#profile{position:relative;z-index:3}
+#profile summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;color:var(--purple)}
+#profile summary::-webkit-details-marker{display:none}
+#avatar{background:linear-gradient(135deg,#955fff,#5c32ca);border-radius:50%;width:42px;height:42px;display:grid;place-items:center;color:white}
+#menu{position:absolute;top:calc(100% + 10px);right:0;width:192px;padding:7px;border-radius:15px;background:var(--paper);border:1px solid var(--line);box-shadow:0 12px 40px #261d5426}
+#menu button{width:100%;border:none;font-size:14px}
+#menu button:hover{background:var(--tint);box-shadow:none}
+#signOut{color:var(--red)}
+#profileDialog{background:var(--paper);color:var(--text);padding:26px;border:1px solid var(--line);border-radius:20px;width:min(390px,92vw);overflow-wrap:anywhere}
+#profileDialog::backdrop{background:#10082d77;backdrop-filter:blur(4px)}
+#profileDialog p{margin:16px 0}
+@media(max-width:680px){header .actions{gap:6px}#auth{padding:0;margin:0;border:0}#auth button{font-size:13px}}
+@media(max-width:525px){header .actions{display:grid;grid-template-columns:1fr auto auto}#auth,#profile{grid-area:2/1/3/-1;justify-self:end}}
 #account{min-height:100vh;padding:4vw;display:grid;place-items:center;background:radial-gradient(ellipse at top left,var(--tint),var(--bg) 70%)}
 .shell{width:min(100%,1020px);display:grid;grid-template-columns:46% 54%;background:var(--paper);border-radius:28px;overflow:hidden;box-shadow:0 20px 80px #47268118;border:1px solid var(--line)}
 .art{padding:38px 32px 56px;display:flex;flex-direction:column;justify-content:center;text-align:center;background:linear-gradient(145deg,#ede7ff,#ccbaff 60%,#aa96f6);color:#28195f}
@@ -148,7 +164,7 @@ main{padding:14px;gap:12px}.cards{gap:6px}.stat{display:block;min-height:0;borde
 
 <aside>
 <div class="brand"><svg viewBox="0 0 54 40" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M17 34h-5a10 10 0 1 1 2-20a14 14 0 0 1 28 2a9 9 0 0 1 0 18H29"/><path d="M13 24h7l4-11 5 17 4-8h7"/></svg>CloudPulse</div>
-<nav></nav><div id="auth"></div>
+<nav></nav>
 <svg class="hills" viewBox="0 0 260 245" aria-hidden="true">
 <defs><linearGradient id="hill" x2="0" y2="1"><stop stop-color="#bd99ff"/><stop offset="1" stop-color="#f5ecff"/></linearGradient><path id="cloud" d="M8 24a7 7 0 1 1 3-13 11 11 0 0 1 22-1 7 7 0 1 1 3 14Z"/></defs>
 <g fill="#eae0ff"><use href="#cloud" x="36" y="86"/><use href="#cloud" transform="translate(157 24) scale(1.45)"/></g>
@@ -160,7 +176,15 @@ main{padding:14px;gap:12px}.cards{gap:6px}.stat{display:block;min-height:0;borde
 </aside>
 <main>
 <header><div><h1>Service overview</h1><p id="stamp" aria-live="polite"></p></div>
-<div class="actions"><span id="mode" class="tag"></span><button id="theme" aria-label="Toggle theme"></button><button id="refresh">Refresh</button></div></header>
+<div class="actions"><span id="mode" class="tag"></span><button id="theme" aria-label="Toggle theme"></button><button id="refresh">Refresh</button>
+<div id="auth"><button id="signIn">Sign in</button><button id="register">Register</button></div>
+<details id="profile" hidden>
+<summary aria-label="Account options"><span id="avatar"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg></span>⌄</summary>
+<div id="menu"><button id="myProfile">My Profile</button><button id="preferences">Settings</button><button id="signOut">Sign out</button></div>
+</details></div></header>
+<dialog id="profileDialog" aria-labelledby="profileTitle">
+<h2 id="profileTitle">My Profile</h2><p id="identity" aria-live="polite"></p><p id="counts"></p>
+<form method="dialog"><button autofocus>Close</button></form></dialog>
 <p id="alert" role="status"></p><section class="cards" id="cards"></section>
 <section class="middle" id="middle">
 <article id="analytics"><div class="row"><h2>Response time</h2><div class="key"><i></i> Dashboard <i></i> Health endpoint</div></div><div id="chart"></div></article>
@@ -213,6 +237,7 @@ const screens={
  forgot:['Reset your password','Request a password reset code by email.','Send reset code'],
  reset:['Choose a new password','Enter the reset code and your new password.','Update password']
 };
+let previewUser=false;
 let screen='',sending=false;
 function route(){
  const key=location.hash.slice(1);
@@ -259,7 +284,7 @@ async function cognito(action,params){
  const response=await fetch(login+'/',{method:'POST',headers:{
   'Content-Type':'application/x-amz-json-1.1',
   'X-Amz-Target':'AWSCognitoIdentityProviderService.'+action
- },body:JSON.stringify({ClientId:client,...params}),signal:AbortSignal.timeout(15000)});
+ },body:JSON.stringify(action==='GetUser'?params:{ClientId:client,...params}),signal:AbortSignal.timeout(15000)});
  const result=await response.json();
  if(!response.ok){
   const type=(result.__type||'').split('#').pop();
@@ -287,6 +312,7 @@ async function submitAccount(resend){
  try{
   if(demo){
    if(resend)return say('Sample code: 123456');
+   if(current==='login')previewUser=true;
    location.hash=({login:'overview',register:'verify',verify:'login',forgot:'reset',reset:'login'})[current];
    return;
   }
@@ -353,14 +379,40 @@ function download(s){
  a.download='cloudpulse-'+s.token+'.txt';a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),3000);
 }
+$('signIn').onclick=()=>location.hash='login';
+$('register').onclick=()=>location.hash='register';
+$('signOut').onclick=()=>{
+ $('profile').open=false;
+ if(demo){previewUser=false;navigate(0);controls();return}
+ clearSession();location.replace(home);
+};
+$('preferences').onclick=()=>{$('profile').open=false;navigate(4)};
+$('myProfile').onclick=async()=>{
+ $('profile').open=false;
+ $('identity').textContent=demo?'Demo account · demo@example.com':'Loading email…';
+ $('counts').textContent=owned.length+' of 2 monitors · '+sites.length+' active';
+ $('profileDialog').showModal();
+ if(demo)return;
+ try{
+  const user=await cognito('GetUser',{AccessToken:token});
+  $('identity').textContent=user.UserAttributes.find(a=>a.Name==='email')?.Value||'Email unavailable';
+ }catch{$('identity').textContent='Unable to load email. Please try signing in again.'}
+};
+window.addEventListener('click',event=>{
+ if(!$('profile').contains(event.target))$('profile').open=false;
+});
+window.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&$('profile').open){
+  $('profile').open=false;$('profile').querySelector('summary').focus();
+ }
+});
 function controls(){
- const auth=$('auth');auth.replaceChildren();
- if(token)button(auth,'Sign out',()=>{
-  clearSession();location.replace(home);
- });
- else{
-  button(auth,'Sign in',()=>location.hash='login');
-  button(auth,'Register',()=>location.hash='register');
+ const signedIn=demo?previewUser:!!token;
+ $('auth').hidden=signedIn;
+ $('profile').hidden=!signedIn;
+ if(!signedIn){
+  $('profile').open=false;
+  if($('profileDialog').open)$('profileDialog').close();
  }
  $('add').hidden=(!token&&!demo)||owned.length>=2;
  $('hint').textContent=demo?'Local preview · Sample data only. Sign in on the AWS site for real monitoring.':
