@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CloudPulse • Service health</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f6f5fd;--card:white;--ink:#272344;--muted:#696587;--edge:#e6e3f4;--accent:#7352cf;--soft:#f0ebff;--green:#098161;--red:#cb395f}
+.dark{--bg:#121325;--card:#1d2036;--ink:#f7f6ff;--muted:#bab7d7;--edge:#363955;--soft:#312c52;--accent:#bca6ff;--green:#59ddb1;--red:#ff89a6}
+body{background:var(--bg);color:var(--ink);font:15px system-ui;margin:0}
+main{max-width:1000px;margin:auto;padding:28px 5%}
+header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:22px;border-bottom:1px solid var(--edge);font-size:21px}
+header svg{vertical-align:middle;margin-right:8px;background:#7656dd;border-radius:10px;padding:5px}
+small,p,footer{color:var(--muted);font-size:13px}
+section{margin:28px 0 12px}
+h1{letter-spacing:-1px;margin:0;font-size:30px}
+button,article{background:var(--card);border:1px solid var(--edge);border-radius:18px;padding:22px;box-shadow:0 4px 16px #48389406}
+button{color:var(--accent);cursor:pointer;padding:10px 16px;border-radius:10px;font-weight:600}
+button:hover,em{background:var(--soft)}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));column-gap:14px}
+strong{display:block;font-size:27px;margin-top:8px}
+article{margin-bottom:14px}
+em{font:600 12px system-ui;padding:6px 10px;border-radius:8px;color:var(--accent)}
+.ok{color:var(--green)}
+.bad{color:var(--red)}
+.bars{display:flex;gap:3px;margin:19px 0 9px}
+i{background:var(--edge);height:30px;flex:1;border-radius:4px}
+i.ok,i.bad{background:currentColor}
+footer,p{line-height:1.65}
+#chart svg{width:100%;height:110px;margin:16px 0;color:var(--accent)}
+@media(max-width:530px){article{padding:16px}header{font-size:18px}#mode{order:3}}
+</style>
+<main><header><b><svg width="38" height="32" viewBox="0 0 38 32"><path d="M1 17H9L15 5L22 27L28 17H37" fill="none" stroke="white" stroke-width="3" stroke-linejoin="round"/></svg>CloudPulse</b><em id="mode">Connecting…</em><button onclick="this.textContent=document.body.classList.toggle('dark')?'Light mode':'Dark mode'">Dark mode</button></header>
+<section><div><h1>Service health</h1><p id="stamp" aria-live="polite">Checking for results…</p></div><button onclick="refresh()">↻ &nbsp; Refresh</button></section>
+<div id="cards"></div><article id="chart" hidden></article><div id="services"></div>
+<footer><span class="ok">●</span> Online &nbsp; <span class="bad">●</span> Failed check &nbsp; ● No sample<br>Each bar represents one recorded check. Checks run every 5 minutes. Availability counts successful checks across both endpoints.</footer></main>
+<script>
+const el=id=>document.getElementById(id), preview=location.protocol==='file:';
+const names=['Dashboard /','Health endpoint /health'];
+// Plot one point per recorded round. Failed checks leave a gap.
+function draw(rows){
+ const chart=el('chart');
+ chart.hidden=!rows.length;
+ if(!rows.length)return;
+ const peak=Math.max(1,...rows.flatMap(r=>r.checks.filter(c=>c.ok).map(c=>Number(c.ms))));
+ const curves=names.map((name,j)=>{
+   let prev=null;
+   return rows.map((row,k)=>{
+     const check=row.checks[j];
+     if(!check.ok){prev=null;return ''}
+     const x=10+680*k/Math.max(1,rows.length-1);
+     const y=100-90*Number(check.ms)/peak;
+     const color=j?'var(--green)':'var(--accent)';
+     const segment=prev?'<line x1="'+prev.x+'" y1="'+prev.y+'" x2="'+x+'" y2="'+y+'" stroke="'+color+'" stroke-width="2"/>':'';
+     prev={x,y};
+     return segment+'<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+color+'"><title>'+name+' · '+Number(check.ms)+' ms</title></circle>';
+   }).join('');
+ }).join('');
+ chart.innerHTML='<div class="row"><b>Response time</b><small>Peak '+peak+' ms</small></div>'+
+ '<svg viewBox="0 0 700 110" preserveAspectRatio="none" role="img" aria-label="Response times from oldest to latest check"><path d="M0 10H700M0 55H700M0 100H700" stroke="var(--edge)"/>'+curves+'</svg>'+
+ '<div class="row"><small style="color:var(--accent)">● Dashboard</small><small class="ok">● Health endpoint</small><small>Latest →</small></div>';
+}
+
+function demo(){return Array.from({length:28},(_,i)=>({t:Math.floor(Date.now()/1000)-(27-i)*300,checks:names.map((_,j)=>({ok:!(i===11&&j===1),ms:65+(i*17+j*31)%103}))}))}
+async function refresh(){
+ el('mode').textContent=preview?'DEMO · Sample data':'AWS · Loading';
+ try{
+ let rows;
+ if(preview)rows=demo();
+ else{const res=await fetch('/history',{cache:'no-store'});if(!res.ok)throw Error();rows=await res.json()}
+ draw(rows);
+ const last=rows.at(-1), all=rows.flatMap(r=>r.checks),good=all.filter(c=>c.ok);
+ const stale=last&&Date.now()/1000-last.t>660;
+ if(!preview)el('mode').textContent=!last?'AWS · Waiting':stale?'AWS · Stale data':'AWS · Recorded checks';
+ el('stamp').textContent=last?(stale?'Checks overdue · ':'')+'Last sample '+new Date(last.t*1000).toLocaleString():'Waiting for the first scheduled check. Allow about 5 minutes.';
+ el('cards').innerHTML=[['Online at last check',last?last.checks.filter(c=>c.ok).length+' / 2':'—'],['Availability',all.length?(100*good.length/all.length).toFixed(1)+'%':'—'],['Avg. response time',good.length?Math.round(good.reduce((s,c)=>s+c.ms,0)/good.length)+' ms':'—']].map(([k,v])=>'<article><small>'+k+'</small><strong>'+v+'</strong></article>').join('');
+ el('services').innerHTML=names.map((n,j)=>{
+ const c=last?.checks[j];
+ return '<article><div class="row"><b>'+n+'</b><em class="'+(!c||stale?'':c.ok?'ok':'bad')+'">'+(!c?'Waiting':stale?'Unknown':c.ok?'Online · '+c.ms+' ms':'Failed')+'</em></div><div class="bars">'+'<i></i>'.repeat(36-rows.length)+rows.map(r=>'<i class="'+(r.checks[j].ok?'ok':'bad')+'" title="'+new Date(r.t*1000).toLocaleTimeString()+' · '+(r.checks[j].ok?r.checks[j].ms+' ms':'Failed')+'"></i>').join('')+'</div><div class="row"><small>'+rows.length+' of 36 samples</small><small>Latest →</small></div></article>'
+ }).join('')
+ }catch{draw([]);el('mode').textContent='Unavailable';el('stamp').textContent='Cannot load history. Retry shortly.';el('cards').replaceChildren();el('services').replaceChildren()}
+}
+refresh();if(!preview)setInterval(refresh,60000)
+</script></html>

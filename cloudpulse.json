@@ -1,0 +1,242 @@
+{
+  "Resources": {
+    "History": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "t",
+            "AttributeType": "N"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "pk",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "t",
+            "KeyType": "RANGE"
+          }
+        ],
+        "TimeToLiveSpecification": {
+          "AttributeName": "expires",
+          "Enabled": true
+        }
+      }
+    },
+    "Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "HistoryAccess",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:PutItem",
+                    "dynamodb:Query"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "History",
+                      "Arn"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Api": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": "CloudPulse",
+        "ProtocolType": "HTTP"
+      }
+    },
+    "Web": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Role": {
+          "Fn::GetAtt": [
+            "Role",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.13",
+        "Handler": "index.handler",
+        "Code": {
+          "ZipFile": "import os, time, json, urllib.request\nimport boto3\n\ntable = boto3.resource('dynamodb').Table(os.environ['TABLE'])\nHTML = '<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>CloudPulse \u2022 Service health</title>\\n<style>\\n*{box-sizing:border-box}\\n:root{--bg:#f6f5fd;--card:white;--ink:#272344;--muted:#696587;--edge:#e6e3f4;--accent:#7352cf;--soft:#f0ebff;--green:#098161;--red:#cb395f}\\n.dark{--bg:#121325;--card:#1d2036;--ink:#f7f6ff;--muted:#bab7d7;--edge:#363955;--soft:#312c52;--accent:#bca6ff;--green:#59ddb1;--red:#ff89a6}\\nbody{background:var(--bg);color:var(--ink);font:15px system-ui;margin:0}\\nmain{max-width:1000px;margin:auto;padding:28px 5%}\\nheader,section,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}\\nheader{padding-bottom:22px;border-bottom:1px solid var(--edge);font-size:21px}\\nheader svg{vertical-align:middle;margin-right:8px;background:#7656dd;border-radius:10px;padding:5px}\\nsmall,p,footer{color:var(--muted);font-size:13px}\\nsection{margin:28px 0 12px}\\nh1{letter-spacing:-1px;margin:0;font-size:30px}\\nbutton,article{background:var(--card);border:1px solid var(--edge);border-radius:18px;padding:22px;box-shadow:0 4px 16px #48389406}\\nbutton{color:var(--accent);cursor:pointer;padding:10px 16px;border-radius:10px;font-weight:600}\\nbutton:hover,em{background:var(--soft)}\\n#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));column-gap:14px}\\nstrong{display:block;font-size:27px;margin-top:8px}\\narticle{margin-bottom:14px}\\nem{font:600 12px system-ui;padding:6px 10px;border-radius:8px;color:var(--accent)}\\n.ok{color:var(--green)}\\n.bad{color:var(--red)}\\n.bars{display:flex;gap:3px;margin:19px 0 9px}\\ni{background:var(--edge);height:30px;flex:1;border-radius:4px}\\ni.ok,i.bad{background:currentColor}\\nfooter,p{line-height:1.65}\\n#chart svg{width:100%;height:110px;margin:16px 0;color:var(--accent)}\\n@media(max-width:530px){article{padding:16px}header{font-size:18px}#mode{order:3}}\\n</style>\\n<main><header><b><svg width=\"38\" height=\"32\" viewBox=\"0 0 38 32\"><path d=\"M1 17H9L15 5L22 27L28 17H37\" fill=\"none\" stroke=\"white\" stroke-width=\"3\" stroke-linejoin=\"round\"/></svg>CloudPulse</b><em id=\"mode\">Connecting\u2026</em><button onclick=\"this.textContent=document.body.classList.toggle(\\'dark\\')?\\'Light mode\\':\\'Dark mode\\'\">Dark mode</button></header>\\n<section><div><h1>Service health</h1><p id=\"stamp\" aria-live=\"polite\">Checking for results\u2026</p></div><button onclick=\"refresh()\">\u21bb &nbsp; Refresh</button></section>\\n<div id=\"cards\"></div><article id=\"chart\" hidden></article><div id=\"services\"></div>\\n<footer><span class=\"ok\">\u25cf</span> Online &nbsp; <span class=\"bad\">\u25cf</span> Failed check &nbsp; \u25cf No sample<br>Each bar represents one recorded check. Checks run every 5 minutes. Availability counts successful checks across both endpoints.</footer></main>\\n<script>\\nconst el=id=>document.getElementById(id), preview=location.protocol===\\'file:\\';\\nconst names=[\\'Dashboard /\\',\\'Health endpoint /health\\'];\\n// Plot one point per recorded round. Failed checks leave a gap.\\nfunction draw(rows){\\n const chart=el(\\'chart\\');\\n chart.hidden=!rows.length;\\n if(!rows.length)return;\\n const peak=Math.max(1,...rows.flatMap(r=>r.checks.filter(c=>c.ok).map(c=>Number(c.ms))));\\n const curves=names.map((name,j)=>{\\n   let prev=null;\\n   return rows.map((row,k)=>{\\n     const check=row.checks[j];\\n     if(!check.ok){prev=null;return \\'\\'}\\n     const x=10+680*k/Math.max(1,rows.length-1);\\n     const y=100-90*Number(check.ms)/peak;\\n     const color=j?\\'var(--green)\\':\\'var(--accent)\\';\\n     const segment=prev?\\'<line x1=\"\\'+prev.x+\\'\" y1=\"\\'+prev.y+\\'\" x2=\"\\'+x+\\'\" y2=\"\\'+y+\\'\" stroke=\"\\'+color+\\'\" stroke-width=\"2\"/>\\':\\'\\';\\n     prev={x,y};\\n     return segment+\\'<circle cx=\"\\'+x+\\'\" cy=\"\\'+y+\\'\" r=\"3\" fill=\"\\'+color+\\'\"><title>\\'+name+\\' \u00b7 \\'+Number(check.ms)+\\' ms</title></circle>\\';\\n   }).join(\\'\\');\\n }).join(\\'\\');\\n chart.innerHTML=\\'<div class=\"row\"><b>Response time</b><small>Peak \\'+peak+\\' ms</small></div>\\'+\\n \\'<svg viewBox=\"0 0 700 110\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Response times from oldest to latest check\"><path d=\"M0 10H700M0 55H700M0 100H700\" stroke=\"var(--edge)\"/>\\'+curves+\\'</svg>\\'+\\n \\'<div class=\"row\"><small style=\"color:var(--accent)\">\u25cf Dashboard</small><small class=\"ok\">\u25cf Health endpoint</small><small>Latest \u2192</small></div>\\';\\n}\\n\\nfunction demo(){return Array.from({length:28},(_,i)=>({t:Math.floor(Date.now()/1000)-(27-i)*300,checks:names.map((_,j)=>({ok:!(i===11&&j===1),ms:65+(i*17+j*31)%103}))}))}\\nasync function refresh(){\\n el(\\'mode\\').textContent=preview?\\'DEMO \u00b7 Sample data\\':\\'AWS \u00b7 Loading\\';\\n try{\\n let rows;\\n if(preview)rows=demo();\\n else{const res=await fetch(\\'/history\\',{cache:\\'no-store\\'});if(!res.ok)throw Error();rows=await res.json()}\\n draw(rows);\\n const last=rows.at(-1), all=rows.flatMap(r=>r.checks),good=all.filter(c=>c.ok);\\n const stale=last&&Date.now()/1000-last.t>660;\\n if(!preview)el(\\'mode\\').textContent=!last?\\'AWS \u00b7 Waiting\\':stale?\\'AWS \u00b7 Stale data\\':\\'AWS \u00b7 Recorded checks\\';\\n el(\\'stamp\\').textContent=last?(stale?\\'Checks overdue \u00b7 \\':\\'\\')+\\'Last sample \\'+new Date(last.t*1000).toLocaleString():\\'Waiting for the first scheduled check. Allow about 5 minutes.\\';\\n el(\\'cards\\').innerHTML=[[\\'Online at last check\\',last?last.checks.filter(c=>c.ok).length+\\' / 2\\':\\'\u2014\\'],[\\'Availability\\',all.length?(100*good.length/all.length).toFixed(1)+\\'%\\':\\'\u2014\\'],[\\'Avg. response time\\',good.length?Math.round(good.reduce((s,c)=>s+c.ms,0)/good.length)+\\' ms\\':\\'\u2014\\']].map(([k,v])=>\\'<article><small>\\'+k+\\'</small><strong>\\'+v+\\'</strong></article>\\').join(\\'\\');\\n el(\\'services\\').innerHTML=names.map((n,j)=>{\\n const c=last?.checks[j];\\n return \\'<article><div class=\"row\"><b>\\'+n+\\'</b><em class=\"\\'+(!c||stale?\\'\\':c.ok?\\'ok\\':\\'bad\\')+\\'\">\\'+(!c?\\'Waiting\\':stale?\\'Unknown\\':c.ok?\\'Online \u00b7 \\'+c.ms+\\' ms\\':\\'Failed\\')+\\'</em></div><div class=\"bars\">\\'+\\'<i></i>\\'.repeat(36-rows.length)+rows.map(r=>\\'<i class=\"\\'+(r.checks[j].ok?\\'ok\\':\\'bad\\')+\\'\" title=\"\\'+new Date(r.t*1000).toLocaleTimeString()+\\' \u00b7 \\'+(r.checks[j].ok?r.checks[j].ms+\\' ms\\':\\'Failed\\')+\\'\"></i>\\').join(\\'\\')+\\'</div><div class=\"row\"><small>\\'+rows.length+\\' of 36 samples</small><small>Latest \u2192</small></div></article>\\'\\n }).join(\\'\\')\\n }catch{draw([]);el(\\'mode\\').textContent=\\'Unavailable\\';el(\\'stamp\\').textContent=\\'Cannot load history. Retry shortly.\\';el(\\'cards\\').replaceChildren();el(\\'services\\').replaceChildren()}\\n}\\nrefresh();if(!preview)setInterval(refresh,60000)\\n</script></html>\\n'\n\ndef handler(event, context):\n    if event.get('scheduled'):\n        now = int(time.time())\n        checks = []\n        for path in ['/', '/health']:\n            start = time.monotonic()\n            try:\n                with urllib.request.urlopen(os.environ['BASE'] + path, timeout=6) as response:\n                    ok = response.status == 200 and bool(response.read(1))\n            except OSError:\n                ok = False\n            checks.append(dict(ok=ok, ms=round((time.monotonic()-start)*1000)))\n        table.put_item(Item=dict(pk='site', t=now, checks=checks, expires=now+86400))\n        return\n    path = event.get('rawPath')\n    if path == '/':\n        return dict(statusCode=200, headers={'content-type':'text/html; charset=utf-8'}, body=HTML)\n    if path == '/health':\n        return {'statusCode':200,'body':'OK'}\n    if path == '/history':\n        rows = table.query(KeyConditionExpression='pk = :p', ExpressionAttributeValues={':p':'site'},\n                           ScanIndexForward=False, Limit=36)['Items']\n        return dict(statusCode=200, headers={'content-type':'application/json'}, body=json.dumps(rows[::-1], default=int))\n    return {'statusCode':404,'body':'Missing'}\n"
+        },
+        "Timeout": 25,
+        "MemorySize": 256,
+        "Environment": {
+          "Variables": {
+            "BASE": {
+              "Fn::GetAtt": [
+                "Api",
+                "ApiEndpoint"
+              ]
+            },
+            "TABLE": {
+              "Ref": "History"
+            }
+          }
+        }
+      }
+    },
+    "Integration": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "Web",
+            "Arn"
+          ]
+        },
+        "PayloadFormatVersion": "2.0"
+      }
+    },
+    "Route0": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "GET /",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        }
+      }
+    },
+    "Route1": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "GET /health",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        }
+      }
+    },
+    "Route2": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "GET /history",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        }
+      }
+    },
+    "Stage": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "StageName": "$default",
+        "AutoDeploy": true,
+        "DefaultRouteSettings": {
+          "ThrottlingBurstLimit": 10,
+          "ThrottlingRateLimit": 3
+        }
+      }
+    },
+    "Schedule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "ScheduleExpression": "rate(5 minutes)",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Id": "Check",
+            "Arn": {
+              "Fn::GetAtt": [
+                "Web",
+                "Arn"
+              ]
+            },
+            "Input": "{\"scheduled\":true}",
+            "RetryPolicy": {
+              "MaximumRetryAttempts": 0
+            }
+          }
+        ]
+      }
+    },
+    "Tick": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "Web",
+            "Arn"
+          ]
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "Schedule",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "Read": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "Web",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/*"
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "DashboardURL": {
+      "Value": {
+        "Fn::Sub": "${Api.ApiEndpoint}/"
+      }
+    }
+  }
+}
