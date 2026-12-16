@@ -4,33 +4,17 @@ import os
 import re
 import secrets
 import time
-import urllib.request
-from http.client import HTTPException
 
 import boto3
+
+from .auth import access_subject
+from .monitoring import check
 
 db = boto3.resource('dynamodb')
 history = db.Table(os.environ['TABLE'])
 profiles = db.Table(os.environ['PROFILES'])
 HTML = '__PAGE__'
 SITE = re.compile(r'https://[a-z0-9-]{1,63}\.(github\.io|netlify\.app|vercel\.app|pages\.dev)/([a-zA-Z0-9_-]+/)*')
-
-
-class DirectOnly(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
-def check(url, proof=None):
-    start = time.monotonic()
-    try:
-        opener = urllib.request.build_opener(DirectOnly())
-        with opener.open(url, timeout=3) as response:
-            data = response.read(256 if proof else 1)
-            ok = response.status == 200 and (data.strip() == proof.encode() if proof else bool(data))
-    except (OSError, HTTPException, ValueError):
-        ok = False
-    return dict(ok=ok, ms=round((time.monotonic()-start)*1000))
 
 
 def reply(data, status=200):
@@ -51,9 +35,8 @@ def save(profile):
 
 def manage(event):
     ctx = event.get('requestContext', {})
-    claims = ctx.get('authorizer', {}).get('jwt', {}).get('claims', {})
-    uid = claims.get('sub')
-    if not uid or claims.get('token_use') != 'access':
+    uid = access_subject(ctx)
+    if not uid:
         return reply('Please sign in.', 401)
     profile = profiles.get_item(Key={'uid':uid}, ConsistentRead=True).get(
         'Item', dict(uid=uid, revision='new', sites=[], rows=[]))
