@@ -82,12 +82,19 @@ main{padding:14px;gap:12px}.cards{gap:6px}.stat{display:block;min-height:0;borde
 .key i:nth-of-type(2){background:var(--teal)}
 .key i:nth-of-type(3){background:var(--blue)}
 .key i:nth-of-type(4){background:#ee973c}
+#auth{position:relative;z-index:1;margin:14px 0}.actions,#auth{display:flex;flex-wrap:wrap;gap:8px}
+.manageRow{margin:14px 0;padding:14px;background:var(--bg);border-radius:12px;overflow-wrap:anywhere}
+.manageRow .actions{margin-top:10px}
+.manageRow button:last-child,#alert,#notice{color:var(--red)}
+#hint{margin-top:10px}
+#alert:empty{display:none}
+#auth button:last-child{color:var(--purple)}
 </style>
 </head>
 <body>
 <aside>
 <div class="brand"><svg viewBox="0 0 54 40" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M17 34h-5a10 10 0 1 1 2-20a14 14 0 0 1 28 2a9 9 0 0 1 0 18H29"/><path d="M13 24h7l4-11 5 17 4-8h7"/></svg>CloudPulse</div>
-<nav></nav>
+<nav></nav><div id="auth"></div>
 <svg class="hills" viewBox="0 0 260 245" aria-hidden="true">
 <defs><linearGradient id="hill" x2="0" y2="1"><stop stop-color="#bd99ff"/><stop offset="1" stop-color="#f5ecff"/></linearGradient><path id="cloud" d="M8 24a7 7 0 1 1 3-13 11 11 0 0 1 22-1 7 7 0 1 1 3 14Z"/></defs>
 <g fill="#eae0ff"><use href="#cloud" x="36" y="86"/><use href="#cloud" transform="translate(157 24) scale(1.45)"/></g>
@@ -100,23 +107,19 @@ main{padding:14px;gap:12px}.cards{gap:6px}.stat{display:block;min-height:0;borde
 <main>
 <header><div><h1>Service overview</h1><p id="stamp" aria-live="polite"></p></div>
 <div class="actions"><span id="mode" class="tag"></span><button id="theme" aria-label="Toggle theme"></button><button id="refresh">Refresh</button></div></header>
-<section class="cards" id="cards"></section>
+<p id="alert" role="status"></p><section class="cards" id="cards"></section>
 <section class="middle" id="middle">
 <article id="analytics"><div class="row"><h2>Response time</h2><div class="key"><i></i> Dashboard <i></i> Health endpoint</div></div><div id="chart"></div></article>
 <article id="activity"><h2>Recent activity</h2><div id="events"></div></article>
 </section>
 <article id="monitors"><div class="row"><h2>Monitors</h2><button hidden id="add">+ Add Monitor</button></div>
-<section id="manager" hidden>
-<p>Local preview only · Up to two public HTTPS sites you control. Checks run every 5 minutes after deployment.</p>
+<p id="hint"></p><div id="sites"></div><section id="manager" hidden>
+<p>Up to two HTTPS sites you control on GitHub Pages, Netlify, Vercel or Cloudflare Pages. URL changes require verification again.</p>
 <form id="entry" class="row">
-<label>Monitor name<input required id="label" maxlength="28" pattern="[A-Za-z0-9][A-Za-z0-9 ._-]{0,27}" placeholder="Portfolio"></label>
+<label>Monitor name<input required id="label" maxlength="28"  placeholder="Portfolio"></label>
 <label>Website URL<input required type="url" id="url" placeholder="https://my-site.netlify.app/"></label>
-<button>Save preview</button></form>
-<p id="notice" role="status"></p><div id="sites"></div>
-<p>1. Upload each verification file beside that site's index page and publish it. Use the exact filename.</p>
-<p>2. Save monitors.json in your cloudpulse folder. Run <code>py build.py</code> to verify ownership. Deploy the rebuilt cloudpulse.json through CloudFormation. Changes here alone do not affect AWS.</p>
-<button id="export">Download monitors.json</button>
-</section><div id="table"></div></article>
+<button id="save">Save</button><button type="button" id="cancel">Cancel</button></form>
+<p id="notice" role="status"></p></section><div id="table"></div></article>
 <article id="settings" hidden><h2>Dashboard preferences</h2>
 <label class="row">Theme<select id="scheme"><option>Light</option><option>Dark</option></select></label>
 <label class="row">Refresh dashboard<select id="period"><option value="60">Every minute</option><option value="300">Every 5 minutes</option><option value="0">Manually</option></select></label>
@@ -146,68 +149,147 @@ const clock=t=>new Date(t*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minut
 function pref(key,value){
  try{if(value!==undefined)localStorage.setItem(key,value);return localStorage.getItem(key)}catch{return null}
 }
-// The public app receives only verified names and URLs, never write controls.
-const deployedSites=/*CONFIG*/[];
-let sites=deployedSites;
-const allowedName=/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,27}$/;
+const login='__LOGIN__',client='__CLIENT__',home=location.origin+'/';
+let token='',revision='',owned=[],sites=[],editing='',busy=false;
+const random=()=>crypto.randomUUID().replaceAll('-','');
+async function startLogin(register){
+ const verifier=random()+random(),state=random();
+ sessionStorage.setItem('cpFlow',JSON.stringify({verifier,state}));
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier));
+ const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+ const q=new URLSearchParams({client_id:client,redirect_uri:home,response_type:'code',scope:'openid email',state,code_challenge_method:'S256',code_challenge:challenge});
+ location.assign(login+(register?'/signup?':'/oauth2/authorize?')+q);
+}
+function clearSession(){
+ token='';owned=[];sites=[];rows=[];editing='';revision='';
+ $('manager').hidden=true;
+ $('entry').reset();
+ $('notice').textContent='';
+ sessionStorage.removeItem('cpAccess');
+}
+async function boot(){
+ if(!demo){
+  const params=new URLSearchParams(location.search);
+  if(params.has('code')||params.has('error')){
+   history.replaceState({},'',home);
+   try{
+    const flow=JSON.parse(sessionStorage.getItem('cpFlow'));
+    sessionStorage.removeItem('cpFlow');
+    if(!flow||params.get('state')!==flow.state||!params.get('code'))throw Error();
+    const response=await fetch(login+'/oauth2/token',{method:'POST',body:new URLSearchParams({
+     grant_type:'authorization_code',client_id:client,redirect_uri:home,code:params.get('code'),code_verifier:flow.verifier
+    })});
+    const body=await response.json();
+    if(!response.ok||!body.access_token)throw Error();
+    sessionStorage.setItem('cpAccess',body.access_token);
+   }catch{clearSession();$('alert').textContent='Sign-in could not finish. Please try again in this tab.'}
+  }
+  token=sessionStorage.getItem('cpAccess')||'';
+ }else{
+  try{
+   const saved=JSON.parse(pref('cpPreview')||'[]');
+   if(Array.isArray(saved)&&saved.length<=2&&saved.every(s=>validSite(s)&&['Active','Paused'].includes(s.state)))owned=saved;
+  }catch{}
+ }
+ navigate(0);schedule();await refresh();
+}
 function validSite(s){
- return allowedName.test(s.name)&&/^https:\/\/[a-z0-9-]+\.(github\.io|netlify\.app|vercel\.app|pages\.dev)\/([A-Za-z0-9_-]+\/)*$/.test(s.url);
+ return typeof s.name==='string'&&/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,27}$/.test(s.name)&&typeof s.url==='string'&&s.url.length<=220&&/^https:\/\/[a-z0-9-]{1,63}\.(github\.io|netlify\.app|vercel\.app|pages\.dev)\/([A-Za-z0-9_-]+\/)*$/.test(s.url);
 }
-if(demo){
- try{
-  const saved=JSON.parse(pref('sites')||'[]');
-  if(Array.isArray(saved)&&saved.length<=2&&saved.every(s=>validSite(s)&&/^[0-9a-f]{32}$/.test(s.token)))sites=saved;
- }catch{}
+function button(parent,text,action){
+ const el=document.createElement('button');el.textContent=text;el.onclick=action;
+ parent.append(el);
 }
-function download(name,text){
- const link=document.createElement('a');
- link.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));
- link.download=name;
- link.click();
- setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+function form(site){
+ editing=site?.id||'';
+ $('label').value=site?.name||'';
+ $('url').value=site?.url||'';
+ $('save').textContent=editing?'Save changes':demo?'Save preview':'Add monitor';
+ $('manager').hidden=false;
+ $('notice').textContent='';
+ $('label').focus();
 }
-function syncSites(){
- names=['Dashboard','Health endpoint',...sites.map(s=>s.name)];
- document.querySelector('.key').innerHTML=names.map(n=>'<i></i> '+n).join('');
- if(!demo)return;
- pref('sites',JSON.stringify(sites));
- $('entry').hidden=sites.length>=2;
+$('cancel').onclick=()=>{$('manager').hidden=true;editing=''};
+$('add').onclick=()=>form();
+function download(s){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([s.token],{type:'text/plain'}));
+ a.download='cloudpulse-'+s.token+'.txt';a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+}
+function controls(){
+ const auth=$('auth');auth.replaceChildren();
+ if(!demo){
+  if(token)button(auth,'Sign out',()=>{
+   clearSession();location.replace(login+'/logout?'+new URLSearchParams({client_id:client,logout_uri:home}));
+  });
+  else{
+   button(auth,'Sign in',()=>startLogin(false));
+   button(auth,'Register',()=>startLogin(true));
+  }
+ }
+ $('add').hidden=(!token&&!demo)||owned.length>=2;
+ $('hint').textContent=demo?'Local preview · Sample data only. Sign in on the AWS site for real monitoring.':
+  !token?'Public system checks. Sign in to manage private monitors.':
+  sites.length?'Your private checks · Every 5 minutes':'Showing public system checks until you activate a personal site.';
  $('sites').replaceChildren();
- sites.forEach((s,i)=>{
-  const line=document.createElement('div');
-  line.className='row';
-  line.innerHTML='<span>'+s.name+' · '+s.url+'</span><button>Verification file</button><button>Remove</button>';
-  line.children[1].onclick=()=>download('cloudpulse-'+s.token+'.txt',s.token);
-  line.children[2].onclick=()=>{sites.splice(i,1);syncSites();refresh()};
-  $('sites').append(line);
+ owned.forEach(s=>{
+  const item=document.createElement('div');item.className='manageRow';
+  const title=document.createElement('b');title.textContent=s.name+' · '+s.state;
+  const desc=document.createElement('p');desc.textContent=s.url;
+  item.append(title,desc);
+  const actions=document.createElement('div');actions.className='actions';item.append(actions);
+  const run=op=>mutate({op,id:s.id});
+  if(s.state==='Pending'){
+   desc.textContent+=' — Upload the verification file to this directory, publish it and click Verify. Keep it for future verification.';
+   button(actions,'Download verification file',()=>download(s));
+   button(actions,'Verify',()=>run('verify'));
+  }else{
+   const active=s.state==='Active';
+   button(actions,active?'Pause':'Resume',()=>run(active?'pause':'resume'));
+  }
+  button(actions,'Edit',()=>form(s));
+  button(actions,'Delete',()=>{if(confirm('Delete '+s.name+' and its saved history? This cannot be undone.'))run('delete')});
+  $('sites').append(item);
  });
 }
-if(demo){
- $('add').hidden=false;
- $('add').onclick=()=>{
-  $('manager').hidden=!$('manager').hidden;
-  $('add').textContent=$('manager').hidden?'+ Add Monitor':'Close';
- };
- $('export').onclick=()=>download('monitors.json',JSON.stringify(sites,null,2));
- $('entry').onsubmit=e=>{
-  e.preventDefault();
-  const name=$('label').value.trim();
-  let url=$('url').value.trim();
-  if(!url.endsWith('/'))url+='/';
-  if(!validSite({name,url})){
-   $('notice').textContent='Use a public HTTPS directory on GitHub Pages, Netlify, Vercel or Cloudflare Pages. No query strings or custom domains.';
-   return;
-  }
-  if(names.some(n=>n.toLowerCase()===name.toLowerCase())||sites.some(s=>s.url===url)||sites.length>=2){
-   $('notice').textContent='Use a unique name and URL for each of the two slots.';return;
-  }
-  sites.push({name,url,token:crypto.randomUUID().replaceAll('-','')});
-  $('entry').reset();
-  $('notice').textContent='Preview saved. Follow the verification steps below to enable live checks.';
-  syncSites();refresh();
- };
+async function personal(payload){
+ const result=await fetch('/me',{method:payload?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+  body:payload?JSON.stringify({...payload,revision}):undefined,cache:'no-store',signal:AbortSignal.timeout(15000)});
+ if(result.status===401||result.status===403){clearSession();throw Error('Session expired. Sign in again.')}
+ const data=await result.json();
+ if(!result.ok)throw Error(typeof data==='string'?data:'Request failed. Refresh and retry.');
+ return data;
 }
-syncSites();
+async function mutate(payload){
+ if(busy)return;
+ busy=true;
+ $('alert').textContent='Saving…';
+ try{
+  if(demo){
+   const s=owned.find(x=>x.id===payload.id);
+   if(payload.op==='add')owned.push({...payload,id:random(),state:'Active'});
+   else if(payload.op==='delete')owned=owned.filter(x=>x!==s);
+   else if(payload.op==='edit')Object.assign(s,payload);
+   else s.state=payload.op==='pause'?'Paused':'Active';
+   pref('cpPreview',JSON.stringify(owned));
+  }else await personal(payload);
+  $('cancel').onclick();$('alert').textContent='';
+ }catch(e){$('alert').textContent=e.message}
+ finally{busy=false;await refresh()}
+}
+$('entry').onsubmit=e=>{
+ e.preventDefault();
+ const name=$('label').value.trim();
+ let url=$('url').value.trim();if(!url.endsWith('/'))url+='/';
+ if(!validSite({name,url})){
+  $('notice').textContent='Use a short name and an HTTPS directory on GitHub Pages, Vercel, Netlify or Cloudflare Pages.';return;
+ }
+ if(['dashboard','health endpoint'].includes(name.toLowerCase())||owned.some(s=>s.id!==editing&&(s.url===url||s.name.toLowerCase()===name.toLowerCase()))){
+  $('notice').textContent='Use a unique name and URL.';return;
+ }
+ mutate({op:editing?'edit':'add',id:editing,name,url});
+};
 function theme(dark){
  document.documentElement.classList.toggle('dark',dark);
  $('scheme').selectedIndex=dark?1:0;
@@ -238,7 +320,7 @@ function navigate(i){
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>navigate(i));
 function samples(){
  return Array.from({length:28},(_,i)=>({t:Math.floor(Date.now()/1000)-(27-i)*300,
- checks:names.map((_,j)=>({ok:i!==20||j!==1,ms:Math.round(116+8*j+22*Math.sin(i*.83+j*2)+7*Math.cos(i*1.8))}))}));
+ checks:names.map((_,j)=>({ok:i!==20||j!==names.length-1,ms:Math.round(116+8*j+22*Math.sin(i*.83+j*2)+7*Math.cos(i*1.8))}))}));
 }
 // Draw separate segments when a check fails. Keep the points at measured values.
 function curve(points,base,color,id){
@@ -326,7 +408,7 @@ function historyList(stale){
 }
 function render(){
  const last=rows.at(-1),stale=last&&Date.now()/1000-last.t>660;
- $('mode').textContent=demo?'Demo data':error?'Unavailable':stale?'Checks overdue':'AWS';
+ $('mode').textContent=demo?'Demo data':error?'Unavailable':stale?'Checks overdue':token?'My dashboard':'AWS';
  $('stamp').textContent=error?'Cannot load history. Try Refresh.':last?'Last checked at '+clock(last.t):'Waiting for the first scheduled check (about 5 minutes).';
  stats();historyList(stale);
  if(!page||page===3)plot();
@@ -336,25 +418,30 @@ function render(){
    const v=r.checks[j];
    return '<i class="'+(v.ok?'up':'down')+'" title="'+clock(r.t)+' · '+(v.ok?v.ms+' ms':'Failed')+'"></i>';
   }).join('');
-  return '<div class="table"><div class="cell">'+icon(j?7:1)+'<b>'+name+'</b><small>'+(j>1?sites[j-2].url:(j?'/health':'/'))+'</small></div><span class="tag '+(!c||stale?'':c.ok?'ok':'fail')+'">● '+(error||stale?'Unknown':!c?'Waiting':c.ok?'Online':'Failed')+'</span><b>'+(c?.ok?c.ms+' ms':'—')+'</b><div class="bars">'+bars+'</div></div>';
+  return '<div class="table"><div class="cell">'+icon(j?7:1)+'<b>'+name+'</b><small>'+(sites[j]?.url||(j?'/health':'/'))+'</small></div><span class="tag '+(!c||stale?'':c.ok?'ok':'fail')+'">● '+(error||stale?'Unknown':!c?'Waiting':c.ok?'Online':'Failed')+'</span><b>'+(c?.ok?c.ms+' ms':'—')+'</b><div class="bars">'+bars+'</div></div>';
  }).join('');
 }
 async function refresh(){
- if($('refresh').disabled)return;
- $('refresh').disabled=true;
+ if(busy)return;
+ busy=true;$('refresh').disabled=true;
  try{
+  const data=token?await personal():null;
+  if(data){revision=data.revision;owned=data.sites}
+  sites=owned.filter(s=>s.state==='Active');
+  names=sites.length?sites.map(s=>s.name):['Dashboard','Health endpoint'];
   if(demo)rows=samples();
-  else{
+  else if(sites.length){
+   rows=data.rows.map(r=>({t:r.t,checks:sites.map(s=>r.values[s.id])})).filter(r=>r.checks.every(Boolean));
+  }else{
    const result=await fetch('/history',{cache:'no-store',signal:AbortSignal.timeout(15000)});
-   if(!result.ok)throw Error();
-   const data=await result.json();
-   if(!Array.isArray(data)||!data.every(r=>Number.isFinite(r.t)&&r.checks.length===names.length&&r.checks.every(c=>typeof c.ok==='boolean'&&Number.isFinite(c.ms))))throw Error();
-   rows=data.slice(-36);
+   if(!result.ok)throw Error('History unavailable.');
+   rows=await result.json();
   }
   error=false;
- }catch{rows=[];error=true}
- $('refresh').disabled=false;
- render();
+ }catch(e){rows=[];error=true;$('alert').textContent=e.message}
+ finally{busy=false;$('refresh').disabled=false}
+ document.querySelector('.key').innerHTML=names.map(n=>'<i></i> '+n).join('');
+ controls();render();
 }
 function schedule(){
  clearInterval(timer);
@@ -366,9 +453,8 @@ $('period').value=pref('period')||'60';
 $('period').onchange=schedule;
 $('refresh').innerHTML=icon(9)+'Refresh';
 $('refresh').onclick=refresh;
+window.addEventListener('pageshow',e=>{if(e.persisted&&!demo)location.reload()});
 window.addEventListener('resize',()=>{if(!page||page===3)plot()});
-navigate(0);
-schedule();
-refresh();
+boot();
 </script>
 </body></html>

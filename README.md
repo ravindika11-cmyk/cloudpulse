@@ -1,29 +1,23 @@
 # CloudPulse
-Open index.html directly for sample data. No installation required.
 
-## Deploy in AWS
-1. Confirm your Free plan and service eligibility. This creates a public HTTPS site and recurring usage. Paid accounts can incur charges. Review the template before deployment.
-2. Open CloudFormation in one region such as Singapore. Choose Create stack, With new resources (standard), Choose an existing template, Upload a template file. Select cloudpulse.json only.
-3. Name the stack CloudPulse. Keep default options. Review the IAM acknowledgement. The Lambda role can query and write only the new history table. Acknowledge if acceptable and submit.
-4. Wait for CREATE_COMPLETE. Open Outputs and copy DashboardURL. If creation fails, inspect Events for the first CREATE_FAILED reason. Do not upgrade your plan just to clear a deployment error.
-5. Test the URL in a private window. Append health to see OK and history to see JSON. Wait 5–10 minutes for samples and refresh. Verify the timestamp advances after another interval. Submit the root URL only after verifying it.
-6. After judging, delete the stack to stop checks and remove the dashboard and history. Keep the stack running while the judges need access.
+A serverless dashboard with public system checks and private, user-managed monitors.
+Open index.html directly for a local simulation. Register and Sign in appear only on the deployed AWS site.
 
-## How it works
-An EventBridge rule invokes Python Lambda every five minutes. It checks the dashboard and health routes of its own API Gateway HTTP API for HTTP 200 and a nonempty response. DynamoDB stores results with a one-day expiry target. The public dashboard reads the last 36 rounds. No personal data or user-entered URLs are collected. The probe shares infrastructure with the site, so a complete outage may leave gaps. Missing checks do not count as failures. This is a demo, not independent outage detection.
+## Deploy
+1. Review cloudpulse.json and your account's service eligibility and credit balance. Deployment enables public registration, email verification and recurring AWS usage. Check costs and quotas before sharing.
+2. In CloudFormation (for example, Singapore), create a stack with new resources. Choose an existing template and upload cloudpulse.json. For an existing CloudPulse stack choose Update and replace the template.
+3. Review the stack and IAM role. The Lambda role reads and writes both tables and scans profiles. Acknowledge IAM creation if acceptable. Submit and wait for CREATE_COMPLETE or UPDATE_COMPLETE.
+4. Open Outputs → DashboardURL in a private window. Check /health and /history. After the first five-minute cycle verify the timestamp advances. Only submit a tested root URL.
+5. Register using an email you control and finish verification in the same tab. Sign in again when your access token expires. Cognito handles passwords. The browser uses authorization code + PKCE and keeps the access token in tab session storage.
+6. Under Monitors add a site, download the verification file, publish it unchanged in the selected directory, then click Verify. Keep the file for resume. The next scheduled round should show results. Test pause, resume, edit, and deletion. Verify with a second account that the first account's sites are absent.
+7. When finished, delete the stack to stop checks. This also removes accounts and data. Review any template upload bucket separately.
 
-## Edit
-Edit app.py or index.html, run py build.py on Windows, then update the existing stack with the regenerated cloudpulse.json.
+## Limits
+Each account supports two HTTPS directories on github.io, netlify.app, pages.dev or vercel.app. Use a direct URL with no redirects. Changing the URL requires fresh proof. Pausing stops subsequent rounds. Removing a site clears its stored samples. A check already in progress may complete. With no active monitors the dashboard shows public system checks. Personal charts compare complete rounds across currently active sites.
 
-## Local checks
-Run `py -m unittest -v` after building. Tests use simulated HTTP responses and DynamoDB. No credentials are needed.
-Open `index.html` by double-clicking for demo mode. Use the AWS URL for real measurements.
+EventBridge invokes Lambda every five minutes. DynamoDB keeps up to 36 private rounds per account. API Gateway validates access tokens for GET and POST /me. Lambda uses the verified subject to select the profile. No local preview data is uploaded.
 
-## Monitor your own sites
-Open index.html directly in Chrome. Under Monitors, choose **+ Add Monitor**.
-The form is local only. The hosted dashboard has no public write endpoint.
+This event prototype scans profiles in batches and shares infrastructure with the public health targets. It can miss rounds during an outage or under high load. Before wider use, add abuse controls, registration limits, alerts and a queue for distributing work. AWS email quotas can limit signup.
 
-1. Enter a name and the HTTPS directory of a site you control. Supported hostnames end in github.io, netlify.app, vercel.app or pages.dev with one subdomain. Use the final URL without redirects. Add up to two sites.
-2. Save preview. This is simulated data. Download the verification file beside each name. Publish it unchanged next to the site's index page, then check that the file opens at the exact URL.
-3. Download monitors.json into the repository root. Run `py build.py`. Check the verified count and deploy the new cloudpulse.json only if the build succeeded. Verification checks control at build time. Names, URLs and results become public. Avoid confidential addresses.
-4. Removing a site also requires exporting, rebuilding and updating the stack. Changing monitor sets starts a separate history. The latest 36 rounds are shown. No external sites are included in the default template.
+## Develop
+Run `py build.py` after changes to index.html or app.py. Run `py -m unittest -v` to test the generated Lambda with simulated AWS and HTTP calls. Commit the regenerated cloudpulse.json with the sources. The previous monitors.json workflow is retired.

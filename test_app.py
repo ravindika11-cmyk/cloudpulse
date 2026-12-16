@@ -1,84 +1,102 @@
 import json
 import os
 import unittest
-from unittest.mock import MagicMock, patch
+from copy import deepcopy
 from pathlib import Path
+from unittest.mock import patch, MagicMock
 
 
-class CloudPulseTests(unittest.TestCase):
+class Tests(unittest.TestCase):
     def setUp(self):
-        template = json.loads(Path('cloudpulse.json').read_text())
-        code = template['Resources']['Web']['Properties']['Code']['ZipFile']
-        scope = {}
-        env = patch.dict(os.environ, TABLE='mock', BASE='https://example.org')
+        self.resources = json.loads(Path('cloudpulse.json').read_text())['Resources']
+        code = self.resources['Web']['Properties']['Code']['ZipFile']
+        env = patch.dict(os.environ, TABLE='history', PROFILES='profiles', BASE='https://example.org',
+                         LOGIN='https://login.example.org', CLIENT='testclient')
         env.start()
         self.addCleanup(env.stop)
+        self.app = {}
         with patch.dict('sys.modules', boto3=MagicMock()):
-            exec(code, scope)
-        self.handler = scope['handler']
-        self.table = scope['table']
+            exec(code, self.app)
+        self.handler = self.app['handler']
+        self.data = {}
+        profiles = self.app['profiles'] = MagicMock()
+        profiles.get_item.side_effect = lambda Key, **kw: deepcopy(self.data.get(Key['uid'], {}))
+        profiles.put_item.side_effect = lambda Item, **kw: self.data.update({Item['uid']:dict(Item=deepcopy(Item))})
+        profiles.scan.side_effect = lambda **kw: dict(Items=[deepcopy(x['Item']) for x in self.data.values()])
+        self.app['history'] = MagicMock()
+        self.check = self.app['check'] = MagicMock(return_value=dict(ok=True,ms=10))
 
-    def test_routes(self):
-        page = self.handler({'rawPath': '/'}, None)
-        self.assertEqual(page['body'], Path('index.html').read_text(encoding='utf8'))
-        self.assertEqual(self.handler({'rawPath': '/health'}, None)['body'], 'OK')
-        self.assertEqual(self.handler({'rawPath': '/other'}, None)['statusCode'], 404)
+    def call(self, user='A', status=200, **body):
+        ctx = dict(http=dict(method='POST' if body else 'GET'),
+                   authorizer=dict(jwt=dict(claims=dict(sub=user,token_use='access'))))
+        if body:
+            body.setdefault('revision',self.data.get(user,{}).get('Item',{}).get('revision','new'))
+        result = self.handler(dict(rawPath='/me',requestContext=ctx,body=json.dumps(body)),None)
+        self.assertEqual(result['statusCode'],status,result)
+        return json.loads(result['body'])
 
-    @patch('urllib.request.urlopen')
-    def test_scheduled_check(self, request):
-        response = MagicMock()
-        response.__enter__.return_value.status = 200
-        request.side_effect = [response, TimeoutError()]
-        self.handler({'scheduled': True}, None)
-        row = self.table.put_item.call_args.kwargs['Item']
-        self.assertEqual([c['ok'] for c in row['checks']], [True, False])
-        self.assertEqual(row['expires'] - row['t'], 86400)
+    def add(self):
+        return self.call(op='add',name='Portfolio',url='https://example.github.io/')['sites'][0]['id']
 
-    def test_history_order(self):
-        self.table.query.return_value = {'Items': [{'t': 2}, {'t': 1}]}
-        body = self.handler({'rawPath': '/history'}, None)['body']
-        self.assertEqual(json.loads(body), [{'t': 1}, {'t': 2}])
+    def tick(self):
+        self.check.reset_mock()
+        self.handler({'scheduled':True},None)
+        return self.check.call_count
 
+    def test_public(self):
+        self.assertIn('testclient',self.handler(dict(rawPath='/'),None)['body'])
+        self.assertEqual(self.handler(dict(rawPath='/health'),None)['body'],'OK')
+        self.assertEqual(self.handler(dict(rawPath='/me'),None)['statusCode'],401)
+        for method in ['GET','POST']:
+            self.assertEqual(self.resources['Me'+method]['Properties']['AuthorizationType'],'JWT')
 
-class SiteTests(unittest.TestCase):
-    def setUp(self):
-        self.site = dict(name='Portfolio', url='https://example.github.io/home/', token='a'*32)
-        self.fetch = MagicMock()
-        self.response = self.fetch.return_value.__enter__.return_value
-        self.response.status = 200
-        self.response.read.return_value = b'a'*32
+    def test_owner(self):
+        key=self.add()
+        self.assertEqual(self.call('B')['sites'],[])
+        self.call('B',400,op='delete',id=key,uid='A')
+        self.assertEqual(len(self.call()['sites']),1)
 
-    def test_missing_proof(self):
-        from build import verified_sites
-        self.response.read.return_value = b'not the right code'
-        with self.assertRaises(ValueError):
-            verified_sites([self.site], self.fetch)
+    def test_verification(self):
+        key=self.add()
+        self.assertEqual(self.tick(),2)
+        self.check.return_value=dict(ok=False,ms=1)
+        self.call(status=400,op='verify',id=key)
+        self.assertEqual(self.call()['sites'][0]['state'],'Pending')
 
-    def test_invalid_address(self):
-        from build import verified_sites
-        with self.assertRaises(ValueError):
-            verified_sites([dict(self.site, url='https://example.com/')], self.fetch)
-        self.fetch.assert_not_called()
+    def test_lifecycle(self):
+        key=self.add()
+        self.call(op='verify',id=key)
+        self.assertEqual(self.tick(),3)
+        self.call(op='pause',id=key)
+        self.assertEqual(self.tick(),2)
+        self.call(op='resume',id=key)
+        self.assertEqual(self.tick(),3)
+        self.call(op='delete',id=key)
+        self.assertEqual(self.tick(),2)
+        self.assertEqual(self.call()['rows'],[])
+        self.assertEqual(self.call()['sites'],[])
 
-    def test_verified_build_and_check(self):
-        import build
-        import tempfile
-        from contextlib import chdir
-        from shutil import copy
-        with tempfile.TemporaryDirectory() as folder:
-            for file in ('index.html', 'app.py'):
-                copy(file, folder)
-            with chdir(folder), patch('urllib.request.build_opener') as opener:
-                opener.return_value.open = self.fetch
-                Path('monitors.json').write_text(json.dumps([self.site]))
-                build.build()
-                code = json.loads(Path('cloudpulse.json').read_text())['Resources']['Web']['Properties']['Code']['ZipFile']
-                self.assertNotIn(self.site['token'], code)
-                scope = {}
-                with patch.dict('sys.modules', boto3=MagicMock()), patch.dict(os.environ, BASE='https://example.org', TABLE='mock'), patch('urllib.request.urlopen', self.fetch):
-                    exec(code, scope)
-                    scope['handler']({'scheduled':True}, None)
-                row = scope['table'].put_item.call_args.kwargs['Item']
-                self.assertNotEqual(row['pk'], 'site')
-                self.assertEqual(len(row['checks']), 3)
-                self.fetch.assert_called_with(self.site['url'], timeout=4)
+    def test_edit(self):
+        key=self.add()
+        self.call(op='verify',id=key)
+        self.tick()
+        result=self.call(op='edit',name='New',url='https://another.pages.dev/',id=key)
+        self.assertEqual(result['sites'][0]['state'],'Pending')
+        self.assertEqual(result['rows'],[])
+
+    def test_invalid(self):
+        self.call(status=400,op='add',name='Bad',url='http://example.com/')
+        self.add()
+        self.call(status=409,op='delete',revision='new')
+        self.call(status=400,op='add',name='Portfolio',url='https://another.pages.dev/')
+
+    def test_proof_content(self):
+        ns={}
+        code=self.resources['Web']['Properties']['Code']['ZipFile']
+        with patch.dict('sys.modules', boto3=MagicMock()), patch('urllib.request.build_opener') as opener:
+            exec(code,ns)
+            response=opener.return_value.open.return_value.__enter__.return_value
+            response.status=200
+            response.read.return_value=b'abc'
+            self.assertTrue(ns['check']('https://example.org/','abc')['ok'])
+            self.assertFalse(ns['check']('https://example.org/','def')['ok'])
