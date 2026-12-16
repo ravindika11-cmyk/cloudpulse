@@ -1,8 +1,56 @@
+<div align="center">
+
 # CloudPulse
 
-CloudPulse checks websites every five minutes and charts how quickly they respond. Visitors can see the health of CloudPulse itself. Signed-in users can track up to two sites they control in a personal dashboard.
+**Serverless Website Monitoring on AWS**
 
-**AWS serverless application** · Python 3.13 · HTML, CSS and JavaScript · [MIT license](LICENSE)
+Automated health checks · Response time analytics · Secure personal dashboards
+
+![AWS](https://img.shields.io/badge/Cloud-AWS-FF9900?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-Frontend-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![IaC](https://img.shields.io/badge/IaC-CloudFormation-7B42BC?style=flat-square)
+![GitHub Actions](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
+[![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)](LICENSE)
+
+[Features](#key-features) · [Architecture](#how-it-works) · [Local Preview](#try-it-locally) · [Development](#development) · [Deployment](#deploy-with-aws-cloudformation)
+
+</div>
+
+---
+
+## Overview
+
+CloudPulse is a serverless website monitoring application that checks website availability and response times every five minutes. It combines event-driven AWS infrastructure, secure authentication, infrastructure as code and automated testing in a single portfolio project.
+
+Visitors can monitor CloudPulse itself, while registered users can track up to two websites they control through a personal dashboard.
+
+## Key features
+
+| Capability | Description |
+| --- | --- |
+| Automated monitoring | Scheduled HTTPS checks every five minutes |
+| Analytics | Recorded availability and response time history |
+| Personal dashboards | Account-specific monitors and results |
+| Authentication | Amazon Cognito registration, sign-in and password recovery |
+| Ownership verification | Verification file required before monitoring a personal site |
+| Monitor management | Add, edit, pause, resume and delete monitors |
+| Responsive interface | Light and dark themes |
+| Infrastructure as code | CloudFormation deployment template |
+| Continuous integration | Automated build and tests through GitHub Actions |
+
+## Technology stack
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | HTML, CSS, JavaScript |
+| Backend | Python 3.13, AWS Lambda |
+| API | Amazon API Gateway |
+| Authentication | Amazon Cognito |
+| Storage | Amazon DynamoDB |
+| Scheduling | Amazon EventBridge |
+| Infrastructure | AWS CloudFormation, IAM |
+| Development | Git, GitHub Actions, Python unittest, Node.js |
 
 ## Try it locally
 
@@ -74,3 +122,11 @@ The deployed forms send credentials directly to the regional Cognito API over HT
 
 This prototype scans profiles in batches and shares infrastructure with the public endpoints it monitors. An outage or heavy load can cause missing rounds. A check already in progress may finish after a pause. Email quotas may limit registration. Priorities for a larger deployment include registration limits, abuse controls, alerts and a queue to distribute checks.
 
+
+---
+
+## Author
+
+**Wathsarani Ravindika** — Computer Science undergraduate and aspiring Cloud & DevOps engineer.
+
+[GitHub profile](https://github.com/ravindika11-cmyk) · [MIT License](LICENSE)
