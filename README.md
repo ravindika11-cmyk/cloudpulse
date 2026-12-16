@@ -6,7 +6,7 @@ CloudPulse checks websites every five minutes and charts how quickly they respon
 
 ## Try it locally
 
-Open [index.html](index.html) from a local copy of the repository. Switch between light and dark themes, explore the response time chart, or select **Sign in** or **Register** in the header. The local preview uses sample data and fixed credentials. It makes no AWS account changes.
+Open [frontend/index.html](frontend/index.html) from a local copy of the repository. Switch between light and dark themes, explore the response time chart, or select **Sign in** or **Register** in the header. The local preview uses sample data and fixed credentials. It makes no AWS account changes.
 
 ## How it works
 
@@ -34,19 +34,25 @@ The dashboard shows up to 36 rounds, roughly three hours at the scheduled interv
 
 ## Development
 
+The [architecture notes](docs/architecture/README.md) explain how the build creates a single deployment file. GitHub Actions runs the build and tests on pull requests and pushes to `develop` and `main`. It has read-only repository permissions and does not deploy to AWS.
+
 | File | Purpose |
 | --- | --- |
-| [index.html](index.html) | Dashboard, authentication screens and local preview |
-| [app.py](app.py) | Request handling, ownership verification and scheduled checks |
-| [build.py](build.py) | Packages the dashboard and Lambda code into a CloudFormation template |
-| [cloudpulse.json](cloudpulse.json) | Generated deployment template |
-| [test_app.py](test_app.py) | Unit tests with simulated AWS and HTTP calls |
+| [frontend/index.html](frontend/index.html) | Dashboard, authentication screens and local preview |
+| [frontend/css](frontend/css) and [frontend/js](frontend/js) | Styles, shared state, sign-in, monitor controls and charts |
+| [backend/auth.py](backend/auth.py) | Extract the account ID from gateway-verified claims |
+| [backend/monitoring.py](backend/monitoring.py) | HTTP checks and verification file requests |
+| [backend/app.py](backend/app.py) | API routing, monitor management and scheduled jobs |
+| [scripts/build.py](scripts/build.py) | Packages the dashboard and Lambda code into a CloudFormation template |
+| [infrastructure/cloudpulse.json](infrastructure/cloudpulse.json) | Generated deployment template |
+| [tests/test_app.py](tests/test_app.py) | Unit tests with simulated AWS and HTTP calls |
 
-From the repository root, run the following with Python 3.13. On Windows, you can use `py` in place of `python`.
+From the repository root, run the following with Python 3.13 and Node.js 22. On Windows, you can use `py` in place of `python`.
 
 ```sh
-python build.py
-python -m unittest -v
+python scripts/build.py
+python -m unittest discover -s tests -v
+node tests/dashboard.cjs
 ```
 
 After editing the dashboard or Lambda source, commit the regenerated template alongside the source changes. The tests cover public history, account separation, verification, monitor management and invalid inputs. Test the deployed sign-in and scheduling flows separately.
@@ -55,7 +61,7 @@ After editing the dashboard or Lambda source, commit the regenerated template al
 
 Deployment enables public registration, email verification and recurring AWS usage. Review the template, account quotas and credit balance before deploying.
 
-1. In the chosen AWS region, create a CloudFormation stack and upload `cloudpulse.json`. For an existing stack, choose **Update** and **Replace existing template**.
+1. In the chosen AWS region, create a CloudFormation stack and upload `infrastructure/cloudpulse.json`. For an existing stack, choose **Update** and **Replace existing template**.
 2. Review the IAM role and proposed resource changes. The Lambda role reads and writes both tables and scans profiles. Acknowledge IAM creation if appropriate and submit.
 3. Wait for `CREATE_COMPLETE` or `UPDATE_COMPLETE`. Open **Outputs → DashboardURL** in a private browser window. Check that `/health` returns `OK` and the dashboard timestamp advances after a scheduled round.
 4. Register with an email you control and complete verification in the same tab. Add a monitor, check its first result and confirm that a second account cannot see it.
@@ -67,3 +73,4 @@ The deployed forms send credentials directly to the regional Cognito API over HT
 ## Limitations
 
 This prototype scans profiles in batches and shares infrastructure with the public endpoints it monitors. An outage or heavy load can cause missing rounds. A check already in progress may finish after a pause. Email quotas may limit registration. Priorities for a larger deployment include registration limits, abuse controls, alerts and a queue to distribute checks.
+

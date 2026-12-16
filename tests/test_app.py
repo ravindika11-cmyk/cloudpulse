@@ -8,7 +8,7 @@ from unittest.mock import patch, MagicMock
 
 class Tests(unittest.TestCase):
     def setUp(self):
-        self.resources = json.loads(Path('cloudpulse.json').read_text())['Resources']
+        self.resources = json.loads((Path(__file__).resolve().parents[1] / 'infrastructure/cloudpulse.json').read_text(encoding='utf8'))['Resources']
         code = self.resources['Web']['Properties']['Code']['ZipFile']
         env = patch.dict(os.environ, TABLE='history', PROFILES='profiles', BASE='https://example.org',
                          LOGIN='https://login.example.org', CLIENT='testclient')
@@ -100,3 +100,12 @@ class Tests(unittest.TestCase):
             response.read.return_value=b'abc'
             self.assertTrue(ns['check']('https://example.org/','abc')['ok'])
             self.assertFalse(ns['check']('https://example.org/','def')['ok'])
+
+    def test_standalone_page(self):
+        html = self.handler(dict(rawPath='/'), None)['body']
+        self.assertNotIn('<script src=', html)
+        self.assertNotIn('href="css/', html)
+        for marker in ('<style>', 'function route(', 'function controls(', 'function plot(', 'boot();'):
+            self.assertIn(marker, html)
+        self.assertNotIn('__LOGIN__', html)
+        self.assertNotIn('__CLIENT__', html)

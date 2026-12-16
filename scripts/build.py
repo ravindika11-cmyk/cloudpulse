@@ -1,13 +1,39 @@
 import json
+import re
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FRONTEND = ROOT / 'frontend'
+BACKEND = ROOT / 'backend'
+
+
+def bundle_page():
+    page = (FRONTEND / 'index.html').read_text(encoding='utf8')
+
+    def inline(match):
+        style, script = match.groups()
+        tag = 'style' if style else 'script'
+        source = (FRONTEND / (style or script)).read_text(encoding='utf8')
+        return f'<{tag}>\n{source}</{tag}>'
+
+    return re.sub(r'<link rel="stylesheet" href="(css/[\w.-]+)">|<script src="(js/[\w.-]+)"></script>', inline, page)
+
+
+def bundle_backend():
+    # CloudFormation ZipFile provides only index.py. Inline local imports.
+    def inline(match):
+        return (BACKEND / (match[1] + '.py')).read_text(encoding='utf8')
+
+    source = (BACKEND / 'app.py').read_text(encoding='utf8')
+    return re.sub(r'^from \.(\w+) import [\w, ]+$', inline, source, flags=re.MULTILINE)
 
 
 def build():
-    html = Path('index.html').read_text(encoding='utf8')
+    html = bundle_page()
     # Compress the dashboard to fit CloudFormation's inline template size limit.
     import zlib, base64
     packed = base64.b64encode(zlib.compress(html.encode(), 9)).decode()
-    code = 'import base64, zlib\n' + Path('app.py').read_text(encoding='utf8').replace(
+    code = 'import base64, zlib\n' + bundle_backend().replace(
         "'__PAGE__'", f'zlib.decompress(base64.b64decode({packed!r})).decode()')
     compile(code,'index.py','exec')
     R={}
@@ -52,7 +78,9 @@ def build():
     template = json.dumps(dict(Resources=R,Outputs=dict(DashboardURL=dict(Value=sub('${Api.ApiEndpoint}/')))),separators=(",",":"))
     if len(template.encode()) > 51200:
         raise ValueError('Template too large. Shorten site URLs.')
-    Path('cloudpulse.json').write_text(template, encoding='utf8')
+    output = ROOT / 'infrastructure' / 'cloudpulse.json'
+    output.parent.mkdir(exist_ok=True)
+    output.write_text(template, encoding='utf8')
 
 
 if __name__ == "__main__":
