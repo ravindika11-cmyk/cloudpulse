@@ -1,31 +1,117 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Petal · Focus timer</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 80% 12%,#ffe0ef,transparent 55%),linear-gradient(145deg,#f9f4ff,#dcd6ff);color:#302354;font:16px system-ui;text-align:center;padding:20px}
-main{width:min(410px,100%);background:#fffcffeb;border:1px solid white;border-radius:38px;padding:34px 20px;box-shadow:0 28px 80px #52379521}
-h1{font:italic bold 38px Georgia;margin:0}p{color:#736988}strong{font-size:clamp(48px,12vw,67px);font-variant-numeric:tabular-nums;letter-spacing:-3px}
-section{width:min(240px,100%);aspect-ratio:1;margin:30px auto;display:grid;place-content:center;border-radius:50%;background:radial-gradient(closest-side,#fdf9ff 92%,transparent 93%),conic-gradient(#8660dc var(--progress,0%),#eae0fa 0)}
-button{font:600 16px system-ui;padding:13px 24px;border:none;border-radius:30px;background:#ede7fa;color:inherit;cursor:pointer;margin:4px}
-#toggle{background:#6842bc;color:white;min-width:124px}button:hover{filter:brightness(.94)}small{color:#76668e;letter-spacing:3px}
+*{box-sizing:border-box}
+body{margin:0;color:#402d60;font:16px system-ui,sans-serif;background:#e8daff}
+.scene{position:fixed;inset:0;overflow:hidden;background:radial-gradient(ellipse at 77% 46%,#fffad9 0%,transparent 32%),linear-gradient(#c9c4fc,#f3d7f2 38%,#ffddc3 62%,#f2bcd8)}
+.sky,.hills{position:absolute;width:100%;height:100%;inset:0}
+.sun{position:absolute;top:34%;left:77%;width:clamp(78px,10vw,158px);aspect-ratio:1;border-radius:100%;background:#fffde2;box-shadow:0 0 65px 24px #fff9ceaa;transform:translate(-50%,-50%)}
+.bloom{position:absolute;bottom:-2px;width:clamp(230px,36vw,700px);left:-2%}
+.right{left:auto;right:-4%;transform:scaleX(-1) scaleY(.82);transform-origin:bottom}
+main{position:relative;display:grid;place-items:center;min-height:100vh;min-height:100svh;padding:26px 14px}
+article{text-align:center;width:min(100%,428px);background:linear-gradient(155deg,#fffdfbf5,#fff6fbed);border:1px solid white;border-radius:42px;padding:clamp(24px,4vh,42px) 18px;box-shadow:0 25px 75px #5834812b,inset 0 0 24px white}
+h1{display:flex;align-items:center;justify-content:center;gap:10px;font:italic bold 44px Georgia,serif;letter-spacing:-2px;margin:0}
+p{margin:7px 0 0;color:#786383;font-size:15px}
+section{position:relative;width:min(100%,clamp(218px,36vh,290px));margin:clamp(19px,3.6vh,34px) auto;aspect-ratio:1;display:grid;place-content:center;gap:8px}
+.ring{position:absolute;width:100%;height:100%;inset:0;overflow:visible}
+strong,small{position:relative}
+strong{font:600 clamp(48px, min(16vw,9vh),74px) system-ui;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.055em}
+small{font-size:11px;font-weight:700;letter-spacing:3px;color:#815c9d}
+.controls{display:flex;gap:12px;justify-content:center}
+button{display:flex;justify-content:center;align-items:center;gap:8px;font:600 16px system-ui;padding:0 20px;height:52px;border:1px solid #e8dbf3;border-radius:32px;background:#f3eafb;color:#604584;cursor:pointer;transition:transform .2s}
+button svg{width:18px;height:18px}
+#toggle{background:linear-gradient(110deg,#8052c4,#7344b4);color:white;min-width:142px;border:none;box-shadow:0 7px 18px #7544b42e}
+button:hover{transform:translateY(-2px);filter:brightness(.96)}
+button:focus-visible{outline:3px solid #5b348f;outline-offset:4px}
+#pause,body.running #play{display:none}body.running #pause{display:block}
+@media(max-width:480px){article{border-radius:32px}.bloom{width:58vw}button{padding:0 13px}#toggle{min-width:120px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
 </style>
-<main><h1>🌸 Petal</h1><p>A little time for one thing.</p>
-<section><strong id="clock">25:00</strong><small id="status" aria-live="polite">FOCUS</small></section>
-<button id="toggle">Start</button><button id="reset">Reset</button></main>
+</head>
+<body>
+<div class="scene" aria-hidden="true">
+<div class="sun"></div>
+<svg class="sky" viewBox="0 0 1200 800" preserveAspectRatio="none">
+<defs>
+<path id="cloud" d="M0 0Q0-22 33-21Q43-48 73-42C88-96 175-91 182-37Q217-45 230-17Q263-19 271 0Z" fill="#fff9fb"/>
+<path id="star" d="M0-13Q1-1 10 0Q1 1 0 13Q-1 1-10 0Q-1-1 0-13" fill="white"/>
+<g id="sprig">
+<path d="M0 3Q-8-75 22-141M0-33Q-30-64-42-112" stroke="#594193" stroke-width="4" fill="none"/>
+<path d="M1-20Q36-68 66-63Q47-27 1-20M-1-7Q-37-52-65-47Q-48-12-1-7M6-75Q10-107 44-116Q40-86 6-75" fill="#73509e"/>
+<use href="#flower" transform="translate(22 -140) rotate(19) scale(1.1)"/>
+<use href="#flower" transform="translate(-42 -112) rotate(-24) scale(.65)"/>
+</g>
+<g id="flower">
+<ellipse cy="-14" rx="10" ry="16" transform="rotate(0)"/><ellipse cy="-14" rx="10" ry="16" transform="rotate(60)"/><ellipse cy="-14" rx="10" ry="16" transform="rotate(120)"/><ellipse cy="-14" rx="10" ry="16" transform="rotate(180)"/><ellipse cy="-14" rx="10" ry="16" transform="rotate(240)"/><ellipse cy="-14" rx="10" ry="16" transform="rotate(300)"/>
+<circle r="7" fill="#ffbf68"/></g>
+</defs>
+<use href="#cloud" transform="translate(-52 211) scale(1.18)" opacity=".6"/>
+<use href="#cloud" transform="translate(213 287) scale(.49)" opacity=".48"/>
+<use href="#cloud" transform="translate(960 143) scale(.65)" opacity=".55"/>
+<use href="#cloud" transform="translate(957 338) scale(1.3)" opacity=".77"/>
+<use href="#star" transform="translate(172 80) scale(1)"/><use href="#star" transform="translate(273 119) scale(0.56)"/><use href="#star" transform="translate(87 330) scale(1)"/><use href="#star" transform="translate(322 350) scale(0.56)"/><use href="#star" transform="translate(880 181) scale(1)"/><use href="#star" transform="translate(1080 220) scale(0.56)"/><use href="#star" transform="translate(1162 69) scale(1)"/><use href="#star" transform="translate(800 62) scale(0.56)"/><use href="#star" transform="translate(157 399) scale(1)"/>
+</svg>
+<svg class="hills" viewBox="0 0 1200 800" preserveAspectRatio="none">
+<path fill="#e4bbe2" d="M0 448Q117 385 314 505T847 474Q1022 375 1200 437V800H0Z"/>
+<path fill="#ccb0e8" d="M0 505Q211 406 495 579T1200 465V800H0Z"/>
+<path fill="#b59cde" d="M0 529C303 655 385 525 634 610S969 481 1200 542V800H0Z"/>
+<path fill="#937ac6" d="M0 588Q162 572 438 681T937 655Q1088 583 1200 601V800H0Z"/>
+<path fill="#7460a7" d="M0 683Q194 655 378 742T876 731Q1098 652 1200 661V800H0Z"/>
+</svg>
+<svg class="bloom " viewBox="0 0 500 300">
+<use href="#sprig" transform="translate(72 310) rotate(8) scale(1.7)" fill="#ffd1e6"/>
+<use href="#sprig" transform="translate(178 307) rotate(-6) scale(.84)" fill="#fff8ea"/>
+<use href="#sprig" transform="translate(254 314) rotate(15) scale(1.16)" fill="#ffc0df"/>
+<use href="#sprig" transform="translate(380 310) rotate(13) scale(.56)" fill="#fff4e9"/>
+</svg><svg class="bloom right" viewBox="0 0 500 300">
+<use href="#sprig" transform="translate(72 310) rotate(8) scale(1.7)" fill="#ffd1e6"/>
+<use href="#sprig" transform="translate(178 307) rotate(-6) scale(.84)" fill="#fff8ea"/>
+<use href="#sprig" transform="translate(254 314) rotate(15) scale(1.16)" fill="#ffc0df"/>
+<use href="#sprig" transform="translate(380 310) rotate(13) scale(.56)" fill="#fff4e9"/>
+</svg>
+</div>
+<main><article>
+<h1><svg width="40" height="40" viewBox="-32 -32 64 64" aria-hidden="true"><use href="#flower" fill="#e79cbe"/></svg>Petal</h1>
+<p>A little time for one thing.</p>
+<section aria-label="Focus timer">
+<svg class="ring" viewBox="0 0 280 280" aria-hidden="true">
+<defs><linearGradient id="progress"><stop stop-color="#a380df"/><stop offset="1" stop-color="#ed9cbd"/></linearGradient></defs>
+<circle cx="140" cy="140" r="131" fill="#fffafd" stroke="#eedff4" stroke-width="9"/>
+<circle cx="140" cy="140" r="131" fill="none" transform="rotate(-90 140 140)" pathLength="100" stroke="url(#progress)" stroke-width="9" stroke-dasharray="100" stroke-dashoffset="100" stroke-linecap="round" id="arc"/>
+<circle cx="140" cy="140" r="114" fill="none" stroke="#ddc6ec" stroke-width="4" stroke-dasharray="1 9" pathLength="600"/>
+<use href="#flower" transform="translate(140 9) scale(.53)" fill="#e49bbf"/>
+</svg>
+<strong id="clock" role="timer">25:00</strong><small id="status" aria-live="polite">FOCUS</small></section>
+<div class="controls">
+<button id="toggle"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path id="play" d="M4 2L18 10 4 18Z"/><path id="pause" d="M3 2H8V18H3ZM12 2H17V18H12Z"/></svg><span id="label">Start</span></button>
+<button id="reset"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8a7.3 7.3 0 1 1 1 6M3 3v5h5"/></svg>Reset</button>
+</div>
+</article></main>
 <script>
 const el=id=>document.getElementById(id);
-let remaining=1500,end=0;
+const duration=1500;
+let remaining=duration,end=0,paused=false;
 function paint(){
- if(end)remaining=Math.max(0,Math.ceil((end-Date.now())/1000));
- if(!remaining)end=0;
+ if(end) remaining=Math.max(0,Math.ceil((end-Date.now())/1000));
+ if(!remaining) end=0;
  const value=[Math.floor(remaining/60),remaining%60].map(x=>String(x).padStart(2,'0')).join(':');
  el('clock').textContent=value;
- el('status').textContent=!remaining?'WELL DONE':end||remaining===1500?'FOCUS':'PAUSED';
- el('toggle').textContent=end?'Pause':remaining===1500?'Start':remaining?'Resume':'Again';
- document.documentElement.style.setProperty('--progress',(1500-remaining)/15+'%');
+ el('status').textContent=!remaining?'WELL DONE':paused?'PAUSED':'FOCUS';
+ el('label').textContent=end?'Pause':paused?'Resume':remaining?'Start':'Again';
+ document.body.classList.toggle('running',!!end);
+ el('arc').setAttribute('stroke-dashoffset',100*remaining/duration);
  document.title=value+' · Petal';
 }
-el('toggle').onclick=()=>{if(end){paint();end=0}else{remaining=remaining||1500;end=Date.now()+remaining*1000}paint()};
-el('reset').onclick=()=>{remaining=1500;end=0;paint()};
+el('toggle').onclick=()=>{
+ if(end){paint();end=0;paused=remaining>0}
+ else{paused=false;remaining=remaining||duration;end=Date.now()+remaining*1000}
+ paint();
+};
+el('reset').onclick=()=>{remaining=duration;end=0;paused=false;paint()};
 setInterval(()=>{if(end)paint()},250);
-</script></html>
+paint();
+</script></body></html>
