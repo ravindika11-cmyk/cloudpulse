@@ -4,7 +4,11 @@ from pathlib import Path
 
 def build():
     html = Path('index.html').read_text(encoding='utf8')
-    code = Path('app.py').read_text(encoding='utf8').replace("'__PAGE__'", repr(html))
+    # Compress the dashboard to fit CloudFormation's inline template size limit.
+    import zlib, base64
+    packed = base64.b64encode(zlib.compress(html.encode(), 9)).decode()
+    code = 'import base64, zlib\n' + Path('app.py').read_text(encoding='utf8').replace(
+        "'__PAGE__'", f'zlib.decompress(base64.b64decode({packed!r})).decode()')
     compile(code,'index.py','exec')
     R={}
     def add(name,kind,**props):
@@ -27,14 +31,10 @@ def build():
     pool=add('Users','Cognito::UserPool',UsernameAttributes=['email'],AutoVerifiedAttributes=['email'],
              UsernameConfiguration=dict(CaseSensitive=False),
              AccountRecoverySetting=dict(RecoveryMechanisms=[dict(Name='verified_email',Priority=1)]))
-    home=sub('${Api.ApiEndpoint}/')
     client=add('Client','Cognito::UserPoolClient',UserPoolId=pool,ClientName='CloudPulse',
-               SupportedIdentityProviders=['COGNITO'],GenerateSecret=False,AllowedOAuthFlowsUserPoolClient=True,
-               AllowedOAuthFlows=['code'],AllowedOAuthScopes=['openid','email'],CallbackURLs=[home],LogoutURLs=[home],
+               GenerateSecret=False,ExplicitAuthFlows=['ALLOW_USER_PASSWORD_AUTH','ALLOW_REFRESH_TOKEN_AUTH'],
                PreventUserExistenceErrors='ENABLED')
-    domain=sub('cp-${Api}')
-    add('LoginDomain','Cognito::UserPoolDomain',Domain=domain,UserPoolId=pool,ManagedLoginVersion=1)
-    login=sub('https://cp-${Api}.auth.${AWS::Region}.amazoncognito.com')
+    login=sub('https://cognito-idp.${AWS::Region}.amazonaws.com')
     auth=add('Auth','ApiGatewayV2::Authorizer',ApiId=api,AuthorizerType='JWT',Name='CloudPulseUsers',
              IdentitySource=['$request.header.Authorization'],
              JwtConfiguration=dict(Audience=[client],Issuer=sub('https://cognito-idp.${AWS::Region}.amazonaws.com/${Users}')))
@@ -44,7 +44,7 @@ def build():
         add('Route'+str(i),'ApiGatewayV2::Route',ApiId=api,RouteKey='GET '+path,Target=sub('integrations/${Integration}'))
     for method in ('GET','POST'):
         add('Me'+method,'ApiGatewayV2::Route',ApiId=api,RouteKey=method+' /me',Target=sub('integrations/${Integration}'),
-            AuthorizationType='JWT',AuthorizerId=auth,AuthorizationScopes=['openid'])
+            AuthorizationType='JWT',AuthorizerId=auth,AuthorizationScopes=['aws.cognito.signin.user.admin'])
     add('Stage','ApiGatewayV2::Stage',ApiId=api,StageName='$default',AutoDeploy=True,DefaultRouteSettings=dict(ThrottlingBurstLimit=10,ThrottlingRateLimit=3))
     add('Schedule','Events::Rule',ScheduleExpression='rate(5 minutes)',State='ENABLED',Targets=[dict(Id='Check',Arn=arn('Web'),Input='{"scheduled":true}',RetryPolicy=dict(MaximumRetryAttempts=0))])
     for key,service,source in [('Tick','events',arn('Schedule')),('Read','apigateway',sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/*'))]:
