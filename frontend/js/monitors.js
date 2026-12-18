@@ -68,17 +68,8 @@ function controls(){
   const desc=document.createElement('p');desc.textContent=s.url;
   item.append(title,desc);
   const actions=document.createElement('div');actions.className='actions';item.append(actions);
-  const run=op=>mutate({op,id:s.id});
-  if(s.state==='Pending'){
-   desc.textContent+=' — Upload the verification file to this directory, publish it and click Verify. Keep it for future verification.';
-   button(actions,'Download verification file',()=>download(s));
-   button(actions,'Verify',()=>run('verify'));
-  }else{
-   const active=s.state==='Active';
-   button(actions,active?'Pause':'Resume',()=>run(active?'pause':'resume'));
-  }
-  button(actions,'Edit',()=>form(s));
-  button(actions,'Delete',()=>{if(confirm('Delete '+s.name+' and its saved history? This cannot be undone.'))run('delete')});
+  if(s.state==='Active')return;
+  monitorActions(s,actions,desc);
   $('sites').append(item);
  });
 }
@@ -119,3 +110,17 @@ $('entry').onsubmit=e=>{
  }
  mutate({op:editing?'edit':'add',id:editing,name,url});
 };
+
+function monitorActions(s,actions,desc){
+  const run=op=>mutate({op,id:s.id});
+  if(s.state==='Pending'){
+   desc.textContent+=' — Upload the verification file to this directory, publish it and click Verify. Keep it for future verification.';
+   button(actions,'Download verification file',()=>download(s));
+   button(actions,'Verify',()=>run('verify'));
+  }else{
+   const active=s.state==='Active';
+   button(actions,active?'Pause':'Resume',()=>run(active?'pause':'resume'));
+  }
+  button(actions,'Edit',()=>form(s));
+  button(actions,'Delete',()=>{if(confirm('Delete '+s.name+' and its saved history? This cannot be undone.'))run('delete')});
+}

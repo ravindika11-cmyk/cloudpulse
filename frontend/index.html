@@ -54,8 +54,8 @@
 </svg>
 </aside>
 <main>
-<header><div><h1>Service overview</h1><p id="stamp" aria-live="polite"></p></div>
-<div class="actions"><span id="mode" class="tag"></span><button id="theme" aria-label="Toggle theme"></button><button id="refresh">Refresh</button>
+<header><div><h1>Service overview</h1><p id="stamp" aria-live="polite"></p><small id="auto"></small></div>
+<div class="actions"><span id="mode" class="tag"></span><button id="theme" aria-label="Toggle theme"></button>
 <div id="auth"><button id="signIn">Sign in</button><button id="register">Register</button></div>
 <details id="profile" hidden>
 <summary aria-label="Account options"><span id="avatar"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg></span>⌄</summary>
@@ -70,7 +70,7 @@
 <h2 id="emptyTitle"></h2><p id="emptyBody"></p><button id="first">Add your first monitor</button>
 </article>
 <section class="middle" id="middle">
-<article id="analytics"><div class="row"><h2>Response time</h2><div class="key"><i></i> Dashboard <i></i> Health endpoint</div></div><div id="chart"></div></article>
+<article id="analytics"><div class="row"><h2>Response time</h2><select id="series" aria-label="Website to chart" hidden></select><div class="key"></div></div><div id="chart"></div></article>
 <article id="activity"><h2>Recent activity</h2><div id="events"></div></article>
 </section>
 <article id="monitors"><div class="row"><h2>Monitors</h2><button hidden id="add">+ Add Monitor</button></div>
@@ -83,8 +83,8 @@
 <p id="notice" role="status"></p></section><div id="table"></div></article>
 <article id="settings" hidden><h2>Dashboard preferences</h2>
 <label class="row">Theme<select id="scheme"><option>Light</option><option>Dark</option></select></label>
-<label class="row">Refresh dashboard<select id="period"><option value="60">Every minute</option><option value="300">Every 5 minutes</option><option value="0">Manually</option></select></label>
-<p class="row">The AWS check schedule runs every 5 minutes independently of this display setting. Demo mode uses sample data.</p></article>
+<label class="row">Auto-refresh dashboard<select id="period"><option value="60">Every minute</option><option value="300">Every 5 minutes</option></select></label>
+<p class="row">Health uses the latest check. A response of 1 second or more is slow. The average excludes failed checks.</p><p class="row">The AWS check schedule runs every 5 minutes independently of this display setting. Demo mode uses sample data.</p></article>
 </main>
 <script src="js/app.js"></script>
 <script src="js/auth.js"></script>

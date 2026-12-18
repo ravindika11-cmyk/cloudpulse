@@ -22,7 +22,6 @@ h2{font-size:clamp(19px,1.5vw,26px);letter-spacing:-.035em}
 p,small,time,.key{color:var(--dim)}
 .tag{color:var(--purple);background:var(--tint);padding:7px 13px;border-radius:10px;font-size:14px;font-weight:600;gap:6px;width:fit-content}
 .actions button{display:flex;gap:9px;align-items:center}
-#refresh{color:white;background:linear-gradient(115deg,#6535e7,#8c41f5);border:none;padding:12px 20px}
 .cards,.middle{display:grid;gap:inherit;grid-template-columns:repeat(3,minmax(0,1fr))}
 article{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,1.5vw,30px);box-shadow:0 4px 14px #6547b505;min-width:0}
 .stat{gap:1vw;min-height:clamp(110px,14vh,162px)}
@@ -34,7 +33,6 @@ strong{font-size:clamp(25px,2.15vw,42px);letter-spacing:-.04em;white-space:nowra
 .middle{grid-template-columns:minmax(0,2.5fr) minmax(282px,1fr)}
 .key{gap:8px;font-size:14px;flex-wrap:wrap}
 .key i{width:10px;height:10px;border-radius:50%;background:var(--plot)}
-.key i+i,.key i:last-of-type{background:var(--teal);margin-left:12px}
 #chart{height:clamp(200px,26vh,365px);position:relative;margin-top:20px}
 #chart svg{width:100%;height:100%;overflow:visible}
 #tip{position:absolute;top:4px;background:var(--text);color:var(--paper);font-size:13px;padding:8px 12px;border-radius:10px;pointer-events:none;white-space:pre-line}
@@ -63,7 +61,7 @@ main{margin:0}.middle{grid-template-columns:1fr}.actions{gap:8px}
 main{padding:14px;gap:12px}.cards{gap:6px}.stat{display:block;min-height:0;border-radius:12px;padding:10px 7px}
 .stat b{font-size:12px;min-height:35px}.tile{width:30px;margin-bottom:7px}strong{font-size:5vw}
 .table{grid-template-columns:1fr auto}.bars{grid-column:1/-1}.labels{display:none}.table .cell{grid-column:1/-1}
-.actions{width:100%}#mode{margin-right:auto;font-size:12px}.actions button,#refresh{padding:10px}
+.actions{width:100%}#mode{margin-right:auto;font-size:12px}.actions button{padding:10px}
 .key{font-size:12px}.event .tile{margin:0}nav button{flex-direction:column;flex:1;font-size:11px;padding:7px 3px}
 }
 #manager{padding:18px 0}
@@ -72,9 +70,6 @@ main{padding:14px;gap:12px}.cards{gap:6px}.stat{display:block;min-height:0;borde
 #manager .row{margin:12px 0}
 #manager button,#add{color:var(--purple)}
 .cell small,#sites span{overflow-wrap:anywhere}
-.key i:nth-of-type(2){background:var(--teal)}
-.key i:nth-of-type(3){background:var(--blue)}
-.key i:nth-of-type(4){background:#ee973c}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
 .manageRow{margin:14px 0;padding:14px;background:var(--bg);border-radius:12px;overflow-wrap:anywhere}
 .manageRow .actions{margin-top:10px}
@@ -143,3 +138,26 @@ header .actions{margin-left:auto;justify-content:flex-end}
 #empty svg{margin:0 auto 14px;width:44px;height:44px;color:var(--purple)}
 #empty p{max-width:420px;margin:10px auto 20px}
 #first{background:#6935da;color:white;border:0}
+.cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+.health{--c:var(--purple);--light:var(--tint)}
+.health strong{color:var(--c)}
+.Healthy{--c:var(--green);--light:var(--mint)}
+.Down,.Partial{--c:var(--red);--light:var(--rose)}
+.Slow,.tag.slow{--c:#925000;--light:#fff0d1}
+.dark .Slow,.dark .tag.slow{--c:#ffce80;--light:#503817}
+.tag.slow{color:var(--c);background:var(--light)}
+#auto{display:inline-block;margin-top:5px}
+#auto:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px}
+.key span{display:inline-flex;gap:6px;align-items:center;overflow-wrap:anywhere;min-width:0}
+.key i{flex:none}
+.key span+span i{background:var(--teal)}
+.key i.average{background:none!important;border-radius:0;width:18px;height:0;border-top:2px dashed var(--teal)}
+#series{max-width:100%}
+.rowActions{grid-column:1/-1;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.rowActions button{padding:7px 13px;font-size:14px}
+.rowActions button:last-child{color:var(--red)}
+.cell{min-width:0;overflow-wrap:anywhere}
+.cell small{flex-basis:100%}
+@media(max-width:1350px){.spark{display:none}}
+@media(max-width:1150px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.stat b{min-height:0}.stat strong{font-size:clamp(18px,5vw,26px)}.rowActions{justify-content:flex-start}}
