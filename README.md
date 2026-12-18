@@ -4,13 +4,13 @@
 
 **Serverless Website Monitoring on AWS**
 
-Automated health checks · Response time analytics · Secure personal dashboards
+[Open the live dashboard](https://np5jmy7xbb.execute-api.ap-southeast-1.amazonaws.com/) · [Monitor your first site](#monitor-a-website) · [Read the charts](#reading-the-dashboard)
 
 ![AWS](https://img.shields.io/badge/Cloud-AWS-FF9900?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-Frontend-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
 ![IaC](https://img.shields.io/badge/IaC-CloudFormation-7B42BC?style=flat-square)
-![GitHub Actions](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
+[![Build and tests](https://github.com/ravindika11-cmyk/cloudpulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ravindika11-cmyk/cloudpulse/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)](LICENSE)
 
 [Features](#key-features) · [Architecture](#how-it-works) · [Local Preview](#try-it-locally) · [Development](#development) · [Deployment](#deploy-with-aws-cloudformation)
@@ -21,16 +21,18 @@ Automated health checks · Response time analytics · Secure personal dashboards
 
 ## Overview
 
-CloudPulse is a serverless website monitoring application that checks website availability and response times every five minutes. It combines event-driven AWS infrastructure, secure authentication, infrastructure as code and automated testing in a single portfolio project.
+CloudPulse checks whether a website responds and measures how long each request takes. Open the public dashboard to compare the CloudPulse home page with its health endpoint. Sign in to track up to two websites you control in a separate personal dashboard.
 
-Visitors can monitor CloudPulse itself, while registered users can track up to two websites they control through a personal dashboard.
+**Checks run every five minutes**, even when the dashboard is closed. The dashboard fetches the latest results every minute by default. You can switch to five minutes in **Settings**. Refreshing the dashboard does not trigger another website check.
 
 ## Key features
 
 | Capability | Description |
 | --- | --- |
 | Automated monitoring | Scheduled HTTPS checks every five minutes |
-| Analytics | Recorded availability and response time history |
+| Website health | Latest status, online monitor count and availability |
+| Analytics | Response times, per-site trends and a three-check moving average |
+| Incidents | Review recorded events and recent activity |
 | Personal dashboards | Account-specific monitors and results |
 | Authentication | Amazon Cognito registration, sign-in and password recovery |
 | Ownership verification | Verification file required before monitoring a personal site |
@@ -76,9 +78,20 @@ API Gateway validates the Cognito access token on `GET /me` and `POST /me`. Lamb
 1. Sign in to a deployed CloudPulse instance and select **Add Monitor**.
 2. Enter a name and a direct HTTPS directory URL, such as `https://your-name.github.io/project/`. Supported hosts include GitHub Pages, Netlify, Vercel and Cloudflare Pages on their default subdomains. Redirects are rejected.
 3. Download the verification file and publish it unchanged beside the site's index page. Select **Verify** and keep the file available for future checks when resuming.
-4. After the next scheduled check, refresh the dashboard. Use **Pause**, **Edit** or **Delete** to manage the monitor. Changing the URL requires fresh verification. Deleting a monitor removes its stored samples.
+4. Wait for the first scheduled check. The dashboard updates automatically. Use **Pause**, **Edit** or **Delete** to manage the monitor. Changing the URL requires fresh verification. Deleting a monitor removes its stored samples.
 
-The dashboard shows up to 36 rounds, roughly three hours at the scheduled interval. Availability summarizes recorded checks. For example, 100% after one successful check says nothing about the previous day. Personal charts use complete rounds across active monitors.
+## Reading the dashboard
+
+| Indicator | How to interpret it |
+| --- | --- |
+| Website health | A successful response under one second is **Healthy**. A slower response of one second or more is **Slow**. A failed check is **Down**. |
+| Overall status | **Partial** means some monitors failed and others responded. **Unknown** means the results are stale or unavailable. |
+| Availability | The percentage of recorded checks that succeeded. The dashboard shows up to 36 rounds, roughly three hours. |
+| Average response time | The mean response time of successful checks. Failed requests are excluded. |
+
+**Public chart.** Purple tracks the dashboard (`/`) and green tracks the health endpoint (`/health`). Both lines represent measured response times.
+
+**Personal chart.** Purple tracks the selected site. Green smooths the trend by averaging three consecutive successful checks. The first green point appears after three successes and the line starts after four. A failure leaves a gap until three more checks succeed. When you monitor two sites, the chart uses complete rounds across active monitors.
 
 ## Development
 
@@ -94,6 +107,8 @@ The [architecture notes](docs/architecture/README.md) explain how the build crea
 | [scripts/build.py](scripts/build.py) | Packages the dashboard and Lambda code into a CloudFormation template |
 | [infrastructure/cloudpulse.json](infrastructure/cloudpulse.json) | Generated deployment template |
 | [tests/test_app.py](tests/test_app.py) | Unit tests with simulated AWS and HTTP calls |
+| [tests/dashboard.cjs](tests/dashboard.cjs) | Dashboard states, monitor controls and chart calculations |
+| [tests/browser.cjs](tests/browser.cjs) | Packaged dashboard in Chrome at desktop and mobile window sizes |
 
 From the repository root, run the following with Python 3.13 and Node.js 22. On Windows, you can use `py` in place of `python`.
 
@@ -102,6 +117,8 @@ python scripts/build.py
 python -m unittest discover -s tests -v
 node tests/dashboard.cjs
 ```
+
+GitHub Actions also runs the Chrome tests with sample data at 1536 × 730 and 390 × 844. To include them locally, set `CHROME_BIN` to your Chrome executable before running `node tests/dashboard.cjs`.
 
 After editing the dashboard or Lambda source, commit the regenerated template alongside the source changes. The tests cover public history, account separation, verification, monitor management and invalid inputs. Test the deployed sign-in and scheduling flows separately.
 
