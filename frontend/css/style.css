@@ -151,7 +151,6 @@ header .actions{margin-left:auto;justify-content:flex-end}
 .key span{display:inline-flex;gap:6px;align-items:center;overflow-wrap:anywhere;min-width:0}
 .key i{flex:none}
 .key span+span i{background:var(--teal)}
-.key i.average{background:none!important;border-radius:0;width:18px;height:0;border-top:2px dashed var(--teal)}
 #series{max-width:100%}
 .rowActions{grid-column:1/-1;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 .rowActions button{padding:7px 13px;font-size:14px}
