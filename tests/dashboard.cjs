@@ -73,3 +73,4 @@ await refresh();assert.equal(overall(false),"Partial");
 assert(!html.includes('id="refresh"'));
 console.log("Health, actions and per-site averages passed");
 })()`,context);
+if(process.env.GITHUB_ACTIONS==='true'||process.env.CHROME_BIN)require('./browser.cjs');
