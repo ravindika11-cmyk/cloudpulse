@@ -14,7 +14,9 @@ function navigate(i){
   b.classList.toggle('active',k===i);
   b.setAttribute('aria-pressed',k===i);
  });
- document.querySelector('h1').textContent=i?pages[i]:'Service overview';
+ const heading=i?pages[i]:'Service overview';
+ $('pageTitle').textContent=heading;
+ document.title='CloudPulse · '+heading;
  $('cards').hidden=i!==0&&i!==3;
  $('middle').hidden=i===1||i===4;
  $('middle').style.gridTemplateColumns=i?'minmax(0,1fr)':'';
@@ -70,17 +72,23 @@ function mean(checks){
  return good.length?good.reduce((sum,c)=>sum+c.ms,0)/good.length:null;
 }
 $('series').onchange=plot;
+function movingAverage(checks){
+ // Only plot complete three-check windows. Leave gaps across failures.
+ return checks.map((_,i)=>{
+  const window=checks.slice(Math.max(0,i-2),i+1);
+  return window.length===3&&window.every(c=>c.ok)?mean(window):null;
+ });
+}
 function plot(){
  const box=$('chart'),picker=$('series'),personal=personalView();
  const j=Math.max(0,sites.findIndex(s=>s.id===picker.value));
- const checks=rows.map(r=>r.checks[j]),avg=mean(checks);
- const labels=personal?(sites.length?[names[j],...(avg===null?[]:['Average · '+Math.round(avg)+' ms'])]:[]):names;
+ const checks=rows.map(r=>r.checks[j]),rolling=movingAverage(checks);
+ const labels=personal?(sites.length?[names[j],...(rolling.every(v=>v===null)?[]:['3-check average'])]:[]):names;
  const key=document.querySelector('.key');
  key.replaceChildren();
- labels.forEach((label,i)=>{
+ labels.forEach(label=>{
   const entry=document.createElement('span');
   const dot=document.createElement('i');
-  if(personal&&i===1)dot.className='average';
   entry.textContent=label;
   entry.prepend(dot);
   key.append(entry);
@@ -104,9 +112,9 @@ function plot(){
  columns.forEach((j,index)=>{
   svg+=curve(rows.map((r,i)=>r.checks[j].ok?[x(i),h-(h-8)*r.checks[j].ms/max]:null),h,['var(--plot)','var(--teal)','var(--blue)','#ee973c'][index],'area'+j);
  });
- if(personal&&avg!==null){
-  const y=h-(h-8)*avg/max;
-  svg+='<path data-average="'+avg+'" d="M56 '+y+'H'+(w-23)+'" stroke="var(--teal)" stroke-width="2" stroke-dasharray="6 5"/>';
+ if(personal&&rolling.some(v=>v!==null)){
+  const points=rolling.map((v,i)=>v===null?null:[x(i),h-(h-8)*v/max]);
+  svg+=curve(points,h,'var(--teal)','movingAverage');
  }
  box.innerHTML=svg+'</svg><div id="tip" hidden></div>';
  box.onpointermove=e=>{
@@ -114,7 +122,9 @@ function plot(){
   const r=rows[Math.min(rows.length-1,Math.max(0,Math.round((offset-56)*(rows.length-1)/(w-79))))];
   if(!r)return;
   const tip=$('tip');
+  const average=personal?rolling[rows.indexOf(r)]:null;
   tip.textContent=[clock(r.t),...columns.map(k=>names[k]+' · '+(r.checks[k].ok?r.checks[k].ms+' ms':'Failed'))].join('\n');
+  if(average!=null)tip.textContent+='\n3-check average · '+Math.round(average)+' ms';
   tip.hidden=false;
   tip.style.left=Math.max(0,Math.min(offset+10,w-tip.offsetWidth))+'px';
  };

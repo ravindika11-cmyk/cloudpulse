@@ -18,6 +18,15 @@ for (const [,src] of html.matchAll(/<script src="(js\/[\w.-]+)">/g)) {
 vm.runInContext(`
 (async()=>{
 await refresh();assert.equal(requests.join(), '/history');requests.length=0;
+assert(html.includes('<h1 id="pageTitle">'));
+$('title').textContent='Welcome back';
+for(const i of [1,2,3,4,0]){
+ navigate(i);
+ const heading=['Service overview','Monitors','Incidents','Analytics','Settings'][i];
+ assert.equal($('pageTitle').textContent,heading);
+ assert.equal(document.title,'CloudPulse · '+heading);
+ assert.equal($('title').textContent,'Welcome back');
+}
 token='mock';
 for(const state of ['empty','Pending','Paused','Active','deleted']){
  setData({sites:['empty','deleted'].includes(state)?[]:[{id:'x',name:'MySite',url:'https://example.pages.dev/',state}],rows:[{t:123,values:{x:{ok:true,ms:91}}}]});
@@ -36,7 +45,7 @@ await refresh();
 assert.equal(overall(false),"Slow");
 assert.equal($("actions1").nodes.slice(-3).map(n=>n.textContent).join(), "Pause,Edit,Delete");
 assert($("cards").innerHTML.includes("Website health"));
-assert(document.querySelector(".key").nodes[1].textContent.includes("200 ms"));
+assert.equal(document.querySelector(".key").nodes.length,1);
 $("period").value="0";schedule();
 assert($("auto").textContent.includes("Every minute"));
 $("period").value="300";schedule();
@@ -45,15 +54,23 @@ assert.equal(health({ok:true,ms:999},false),"Healthy");
 assert.equal(health(null,false),"Pending");
 assert.equal(overall(true),"Unknown");
 assert.equal($("series").hidden,false);
-assert($("chart").innerHTML.includes('data-average="200"'));
+assert.equal(movingAverage([100,200,300,400].map(ms=>({ok:true,ms}))).join(),',,200,300');
+assert(movingAverage([{ok:true,ms:10},{ok:false},{ok:true,ms:20}]).every(v=>v===null));
 $("series").value="1";plot();
-assert($("chart").innerHTML.includes('data-average="356.666'));
+assert.equal(document.querySelector(".key").nodes[1].textContent,'3-check average');
+assert($('chart').innerHTML.includes('var(--teal)'));
 assert($("table").innerHTML.includes("actions1"));
+setData({sites:sitesFixture,rows:[1,2,3,4].map(i=>sample(i*50,i*20,now-300*(4-i)))});
+await refresh();
+assert($('chart').innerHTML.includes('url(#movingAverage)'));
+assert(!$('chart').innerHTML.includes('stroke-dasharray'));
+assert($('chart').innerHTML.includes('stroke="var(--teal)"'));
 setData({sites:sitesFixture,rows:[sample(null,null,now)]});
 await refresh();assert.equal(overall(false),"Down");
-assert(!$("chart").innerHTML.includes("data-average"));
+assert.equal(document.querySelector(".key").nodes.length,1);
 setData({sites:sitesFixture,rows:[sample(50,null,now)]});
 await refresh();assert.equal(overall(false),"Partial");
 assert(!html.includes('id="refresh"'));
 console.log("Health, actions and per-site averages passed");
 })()`,context);
+if(process.env.GITHUB_ACTIONS==='true'||process.env.CHROME_BIN)require('./browser.cjs');
